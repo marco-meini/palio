@@ -7,7 +7,9 @@ export async function getOrCreateCavallo(client, { sourceId, nome }) {
   const { rows } = await client.query(
     `INSERT INTO cavalli (source_id, nome)
      VALUES ($1, $2)
-     ON CONFLICT (source_id) DO UPDATE SET nome = EXCLUDED.nome
+     ON CONFLICT (source_id) DO UPDATE
+       -- corretto a mano dalla pagina Cavalli: si collega al Palio ma non si riscrive il nome
+       SET nome = CASE WHEN cavalli.modificato_a_mano THEN cavalli.nome ELSE EXCLUDED.nome END
      RETURNING id`,
     [sourceId, normalizeNome(nome)],
   );
@@ -18,9 +20,14 @@ export async function getOrCreateFantino(client, { sourceId, nome, soprannome },
   const n = normalizeNome(nome);
   const s = soprannome ? normalizeNome(soprannome) : null;
 
-  const existing = await client.query('SELECT id, nome FROM fantini WHERE source_id = $1', [sourceId]);
+  const existing = await client.query(
+    'SELECT id, nome, modificato_a_mano FROM fantini WHERE source_id = $1',
+    [sourceId],
+  );
   if (existing.rows[0]) {
     const id = existing.rows[0].id;
+    // corretto a mano dalla pagina Fantini: si collega al Palio ma non si riscrivono i dati
+    if (existing.rows[0].modificato_a_mano) return id;
     await client.query(
       `UPDATE fantini
        SET nome = CASE WHEN $2::boolean THEN $3 ELSE nome END,

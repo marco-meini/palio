@@ -95,3 +95,89 @@ export interface PalioDetailDto extends PalioSummaryDto {
   contrade: PartecipazioneDto[];
   prove: ProvaDto[];
 }
+
+/* ---------- Modifica (`palii.edit`) ---------- */
+
+/** Fantino o cavallo nella scheda di modifica: sempre uno dell'anagrafica (`id`). */
+export interface PersonRefDto {
+  id: number;
+  nome: string;
+  /** Solo per i fantini. */
+  soprannome?: string | null;
+}
+
+export interface PartecipazioneEditDto {
+  contradaId: number;
+  vincitrice: boolean;
+  nonPartecipa: boolean;
+  canape: number | null;
+  ordine: number | null;
+  estratta: boolean;
+  estrattaDaId: number | null;
+  ordineAssegnazione: number | null;
+  orecchio: number | null;
+  coscia: number | null;
+  cavallo: PersonRefDto | null;
+  proprietarioCavallo: string | null;
+  cavalloPresoDa: string | null;
+  fantino: PersonRefDto | null;
+  ordineArrivo: number | null;
+  giroCaduta: number | null;
+  capitano: string | null;
+  priore: string | null;
+  barbaresco: string | null;
+  mangini: string[];
+}
+
+export interface ProvaEditEntryDto {
+  contradaId: number;
+  canape: number | null;
+  nonPartecipa: boolean;
+  fantino: PersonRefDto | null;
+}
+
+export interface ProvaEditDto {
+  /** 1–6 */
+  numero: number;
+  entries: ProvaEditEntryDto[];
+}
+
+/** Scheda di modifica di un Palio (`GET`/`PUT /api/palii/:id/modifica`). */
+export interface PalioEditDto {
+  /** `YYYY-MM-DD` */
+  date: string;
+  straordinario: boolean;
+  pittore: string | null;
+  contrade: PartecipazioneEditDto[];
+  prove: ProvaEditDto[];
+  /**
+   * Ultimo salvataggio noto (id dello storico, 0 se mai modificato): se nel frattempo qualcun
+   * altro ha salvato, il `PUT` risponde 409 invece di sovrascrivere.
+   */
+  revision: number;
+}
+
+/** Un campo cambiato, con etichetta e valori leggibili. */
+export interface PalioChangeDto {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** Un salvataggio nello storico di un Palio. */
+export interface PalioHistoryDto {
+  id: number;
+  user: string;
+  /** ISO 8601 */
+  at: string;
+  changes: PalioChangeDto[];
+}
+
+/** Fantino o cavallo trovato in anagrafica (ricerca per la scheda di modifica). */
+export interface PersonOptionDto {
+  id: number;
+  nome: string;
+  soprannome: string | null;
+  /** Ultimo anno in cui ha corso un Palio, per distinguere gli omonimi. */
+  lastYear: number | null;
+}

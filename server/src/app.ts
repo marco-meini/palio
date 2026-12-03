@@ -2,6 +2,8 @@ import cookieParser from 'cookie-parser';
 import express, { json } from 'express';
 import { AuthController } from './controllers/auth.controller.js';
 import { ChatController } from './controllers/chat.controller.js';
+import { CavalliController } from './controllers/cavalli.controller.js';
+import { FantiniController } from './controllers/fantini.controller.js';
 import { PaliiController } from './controllers/palii.controller.js';
 import { HealthController } from './controllers/health.controller.js';
 import { UsersController } from './controllers/users.controller.js';
@@ -32,6 +34,8 @@ export class App {
     this.express.use('/api', new UsersController(this.env).router);
     this.express.use('/api', new ChatController(this.env).router);
     this.express.use('/api', new PaliiController(this.env).router);
+    this.express.use('/api', new FantiniController(this.env).router);
+    this.express.use('/api', new CavalliController(this.env).router);
     this.express.use(errorHandler);
   }
 }

@@ -4,7 +4,7 @@
  * Sono i ruoli del progetto Dimmelo su ZITADEL (stesse chiavi): un permesso nuovo va creato
  * anche lì. Etichette e raggruppamento li espone l'API (`GET /api/permissions`).
  */
-export type Permission = 'chat.use' | 'palii.view' | 'users.view' | 'users.manage';
+export type Permission = 'chat.use' | 'palii.view' | 'palii.edit' | 'users.view' | 'users.manage';
 
 export interface PermissionDto {
   key: Permission;
@@ -41,6 +41,11 @@ const DEFINITIONS: Record<Permission, { label: string; description: string; impl
     label: 'Vedere',
     description: "Consultare l'archivio dei Palii: risultati, estrazioni, tratta, dirigenze e prove",
     implies: [],
+  },
+  'palii.edit': {
+    label: 'Modificare',
+    description: 'Correggere i dati dei Palii (risultato, estrazione, tratta, dirigenze, prove) dei fantini e dei cavalli',
+    implies: ['palii.view'],
   },
   'users.view': {
     label: 'Vedere',

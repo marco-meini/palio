@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { fantinoFullName, fantinoName, PaliiApi, type PaliiQuery } from '../../core/api/palii-api';
+import { contradaFlag, fantinoFullName, fantinoName, PaliiApi, type PaliiQuery, valueOf } from '../../core/api/palii-api';
 import { BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Icon, ICONS } from '../../core/layout/icon';
 
@@ -48,10 +48,10 @@ const FIELD =
             type="number"
             inputmode="numeric"
             [class]="field"
-            placeholder="Dal {{ filters.value()?.yearMin ?? 'anno' }}"
+            placeholder="Dal {{ filterValues()?.yearMin ?? 'anno' }}"
             [value]="query().annoDa ?? ''"
-            [min]="filters.value()?.yearMin ?? 1000"
-            [max]="filters.value()?.yearMax ?? 9999"
+            [min]="filterValues()?.yearMin ?? 1000"
+            [max]="filterValues()?.yearMax ?? 9999"
             (change)="apply({ annoDa: $any($event.target).value })"
           />
         </label>
@@ -61,10 +61,10 @@ const FIELD =
             type="number"
             inputmode="numeric"
             [class]="field"
-            placeholder="Al {{ filters.value()?.yearMax ?? 'anno' }}"
+            placeholder="Al {{ filterValues()?.yearMax ?? 'anno' }}"
             [value]="query().annoA ?? ''"
-            [min]="filters.value()?.yearMin ?? 1000"
-            [max]="filters.value()?.yearMax ?? 9999"
+            [min]="filterValues()?.yearMin ?? 1000"
+            [max]="filterValues()?.yearMax ?? 9999"
             (change)="apply({ annoA: $any($event.target).value })"
           />
         </label>
@@ -76,7 +76,7 @@ const FIELD =
             (change)="apply({ vincitrice: $any($event.target).value })"
           >
             <option value="">Tutte le vincitrici</option>
-            @for (c of filters.value()?.contrade ?? []; track c.id) {
+            @for (c of filterValues()?.contrade ?? []; track c.id) {
               <option [value]="c.id" [selected]="query().vincitrice === '' + c.id">{{ c.name }}</option>
             }
           </select>
@@ -128,7 +128,7 @@ const FIELD =
             <span>Data</span><span>Palio</span><span>Vincitrice</span><span>Fantino</span><span>Cavallo</span>
           </div>
           <ul class="divide-y divide-stone-200">
-            @for (p of palii.value()?.items ?? []; track p.id) {
+            @for (p of loaded()?.items ?? []; track p.id) {
               <li>
                 <a
                   [routerLink]="[p.id]"
@@ -141,7 +141,10 @@ const FIELD =
                     <span class="font-medium text-stone-900">{{ p.name }}</span>
                   </span>
                   @if (p.winner; as w) {
-                    <span class="col-span-2 text-base font-semibold text-amber-900 md:col-span-1 md:text-sm">
+                    <span
+                      class="col-span-2 flex items-center gap-2 text-base font-semibold text-amber-900 md:col-span-1 md:text-sm"
+                    >
+                      <img [src]="flag(w.contrada)" alt="" class="size-7 shrink-0 rounded-sm object-cover" loading="lazy" />
                       {{ w.contrada }}
                     </span>
                     <span class="text-sm text-stone-700" [title]="fullName(w.fantino)">
@@ -191,6 +194,7 @@ export class PaliiList {
   protected readonly icons = ICONS;
   protected readonly name = fantinoName;
   protected readonly fullName = fantinoFullName;
+  protected readonly flag = contradaFlag;
 
   protected readonly query = toSignal(
     this.route.queryParamMap.pipe(
@@ -210,15 +214,18 @@ export class PaliiList {
 
   protected readonly palii = this.api.list(this.query);
   protected readonly filters = this.api.filters();
+  protected readonly filterValues = computed(() => valueOf(this.filters));
+  /** Pagina caricata (`undefined` in caricamento o in errore). */
+  protected readonly loaded = computed(() => valueOf(this.palii));
 
   /** Testo nella casella di ricerca (la query string si aggiorna dopo una pausa). */
   protected readonly search = signal('');
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  protected readonly total = computed(() => this.palii.value()?.total ?? 0);
-  protected readonly page = computed(() => this.palii.value()?.page ?? 1);
+  protected readonly total = computed(() => this.loaded()?.total ?? 0);
+  protected readonly page = computed(() => this.loaded()?.page ?? 1);
   protected readonly pages = computed(() => {
-    const value = this.palii.value();
+    const value = this.loaded();
     return value ? Math.max(1, Math.ceil(value.total / value.pageSize)) : 1;
   });
   protected readonly hasFilters = computed(() => {

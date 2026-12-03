@@ -1,5 +1,6 @@
-import { httpResource } from '@angular/common/http';
-import { Injectable, signal, type Signal } from '@angular/core';
+import { HttpClient, httpResource } from '@angular/common/http';
+import { inject, Injectable, signal, type Signal } from '@angular/core';
+import { firstValueFrom, type Observable } from 'rxjs';
 
 /** Contratto con l'API (stessi tipi in `server/src/lib/palii/palii-dto.ts`). */
 export interface FantinoDto {
@@ -73,6 +74,83 @@ export interface PalioDetailDto extends PalioSummaryDto {
   prove: ProvaDto[];
 }
 
+/** Fantino o cavallo nella scheda di modifica: sempre uno dell'anagrafica. */
+export interface PersonRefDto {
+  id: number;
+  nome: string;
+  soprannome?: string | null;
+}
+
+export interface PartecipazioneEditDto {
+  contradaId: number;
+  vincitrice: boolean;
+  nonPartecipa: boolean;
+  canape: number | null;
+  ordine: number | null;
+  estratta: boolean;
+  estrattaDaId: number | null;
+  ordineAssegnazione: number | null;
+  orecchio: number | null;
+  coscia: number | null;
+  cavallo: PersonRefDto | null;
+  proprietarioCavallo: string | null;
+  cavalloPresoDa: string | null;
+  fantino: PersonRefDto | null;
+  ordineArrivo: number | null;
+  giroCaduta: number | null;
+  capitano: string | null;
+  priore: string | null;
+  barbaresco: string | null;
+  mangini: string[];
+}
+
+export interface ProvaEditEntryDto {
+  contradaId: number;
+  canape: number | null;
+  nonPartecipa: boolean;
+  fantino: PersonRefDto | null;
+}
+
+export interface ProvaEditDto {
+  numero: number;
+  entries: ProvaEditEntryDto[];
+}
+
+export interface PalioEditDto {
+  date: string;
+  straordinario: boolean;
+  pittore: string | null;
+  contrade: PartecipazioneEditDto[];
+  prove: ProvaEditDto[];
+  /** Ultimo salvataggio noto: se qualcun altro ha salvato nel frattempo il server risponde 409. */
+  revision: number;
+}
+
+export interface PalioChangeDto {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface PalioHistoryDto {
+  id: number;
+  user: string;
+  at: string;
+  changes: PalioChangeDto[];
+}
+
+export interface PersonOptionDto {
+  id: number;
+  nome: string;
+  soprannome: string | null;
+  lastYear: number | null;
+}
+
+export type PersonKind = 'fantini' | 'cavalli';
+
+/** 1–4 Prima…Quarta, 5 Prova generale, 6 Provaccia (come il server). */
+export const PROVE = ['Prima prova', 'Seconda prova', 'Terza prova', 'Quarta prova', 'Prova generale', 'Provaccia'];
+
 /** Filtri dell'elenco, come nella query string della pagina e dell'API. */
 export interface PaliiQuery {
   annoDa?: string;
@@ -83,9 +161,11 @@ export interface PaliiQuery {
   pagina?: string;
 }
 
-/** Archivio dei Palii in sola lettura (`palii.view`). */
+/** Archivio dei Palii: consultazione (`palii.view`) e modifica (`palii.edit`). */
 @Injectable({ providedIn: 'root' })
 export class PaliiApi {
+  private readonly http = inject(HttpClient);
+
   /** Ultimo elenco visto (con i filtri), per tornarci dalla scheda di un Palio. */
   readonly listUrl = signal('/palii');
 
@@ -100,6 +180,31 @@ export class PaliiApi {
   get(id: Signal<string | undefined>) {
     return httpResource<PalioDetailDto>(() => (id() ? `/api/palii/${id()}` : undefined));
   }
+
+  history(id: Signal<string | undefined>) {
+    return httpResource<PalioHistoryDto[]>(() => (id() ? `/api/palii/${id()}/storico` : undefined));
+  }
+
+  getEdit(id: string): Promise<PalioEditDto> {
+    return firstValueFrom(this.http.get<PalioEditDto>(`/api/palii/${id}/modifica`));
+  }
+
+  save(id: string, palio: PalioEditDto): Promise<PalioEditDto> {
+    return firstValueFrom(this.http.put<PalioEditDto>(`/api/palii/${id}/modifica`, palio));
+  }
+
+  /** Fantini o cavalli in anagrafica (almeno 2 caratteri). */
+  search(kind: PersonKind, q: string): Observable<PersonOptionDto[]> {
+    return this.http.get<PersonOptionDto[]>(`/api/palii/anagrafica/${kind}`, { params: { q } });
+  }
+}
+
+/**
+ * Valore di una risorsa, `undefined` se in caricamento o in errore. `resource.value()` in errore
+ * lancia un'eccezione che interrompe il disegno di tutta la pagina: si legge sempre da qui.
+ */
+export function valueOf<T>(resource: { hasValue(): boolean; value(): T }): T | undefined {
+  return resource.hasValue() ? resource.value() : undefined;
 }
 
 function clean(query: PaliiQuery): Record<string, string> {
@@ -125,4 +230,9 @@ export function fantinoFullName(fantino: FantinoDto | null): string {
 export function canapeLabel(canape: number | null): string {
   if (canape === null) return '';
   return canape === 10 ? 'Rincorsa' : String(canape);
+}
+
+/** Bandiera della contrada (`public/contrade/`, dalle voci di it.wikipedia «<contrada>-Stemma.PNG»). */
+export function contradaFlag(contrada: string): string {
+  return `contrade/${contrada.toLowerCase()}.webp`;
 }

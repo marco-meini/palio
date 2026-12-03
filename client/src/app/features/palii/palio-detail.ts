@@ -5,22 +5,16 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import {
   canapeLabel,
+  contradaFlag,
   type FantinoDto,
   fantinoFullName,
   fantinoName,
   PaliiApi,
+  valueOf,
   type PartecipazioneDto,
 } from '../../core/api/palii-api';
+import { AuthService } from '../../core/auth/auth.service';
 import { Icon, ICONS } from '../../core/layout/icon';
-
-type Tab = 'corsa' | 'estrazione' | 'dirigenze' | 'prove';
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'corsa', label: 'Corsa' },
-  { key: 'estrazione', label: 'Estrazione e tratta' },
-  { key: 'dirigenze', label: 'Dirigenze' },
-  { key: 'prove', label: 'Prove' },
-];
 
 /** Ordina per un numero (i mancanti in fondo), poi per contrada. */
 function byNumber(value: (p: PartecipazioneDto) => number | null) {
@@ -30,6 +24,21 @@ function byNumber(value: (p: PartecipazioneDto) => number | null) {
 
 const TH = 'px-3 py-2 text-left text-xs font-medium tracking-wide text-stone-500 uppercase';
 const TD = 'px-3 py-2 text-sm text-stone-700';
+const CARD = 'mt-6 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm';
+const CARD_TITLE = 'border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900';
+
+/** Pagina da cui si arriva alla scheda di un Palio (stato della navigazione `{ back }`). */
+export interface PalioBackLink {
+  url: string;
+  label: string;
+}
+
+function backLinkOf(state: unknown): PalioBackLink | null {
+  const back = (state as { back?: Partial<PalioBackLink> } | null)?.back;
+  return typeof back?.url === 'string' && back.url.startsWith('/') && typeof back.label === 'string'
+    ? { url: back.url, label: back.label }
+    : null;
+}
 
 /** Scheda di un Palio: risultato, estrazione e tratta, dirigenze delle contrade, prove. */
 @Component({
@@ -38,18 +47,26 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
   template: `
     <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <a [routerLink]="listUrl()" class="inline-flex items-center text-amber-800 hover:underline">
-          <app-icon [paths]="icons.chevronLeft" class="mr-1 size-4" /> Tutti i Palii
+        <a [routerLink]="back()?.url ?? listUrl()" class="inline-flex items-center text-amber-800 hover:underline">
+          <app-icon [paths]="icons.chevronLeft" class="mr-1 size-4" /> {{ back()?.label ?? 'Tutti i Palii' }}
         </a>
-        @if (palio.value(); as p) {
-          <span class="flex gap-1">
+        @if (detail(); as p) {
+          <span class="flex items-center gap-1">
+            @if (canEdit()) {
+              <a
+                [routerLink]="['/palii', p.id, 'modifica']"
+                class="mr-2 inline-flex items-center rounded-md border border-stone-300 bg-white px-2.5 py-1 font-medium text-stone-700 shadow-sm hover:bg-stone-50"
+              >
+                <app-icon [paths]="icons.pencil" class="mr-1.5 size-3.5" /> Modifica
+              </a>
+            }
             @if (p.previousId) {
-              <a [routerLink]="['/palii', p.previousId]" class="rounded-md px-2 py-1 text-stone-600 hover:bg-stone-100">
+              <a [routerLink]="['/palii', p.previousId]" [state]="backState()" class="rounded-md px-2 py-1 text-stone-600 hover:bg-stone-100">
                 ← Precedente
               </a>
             }
             @if (p.nextId) {
-              <a [routerLink]="['/palii', p.nextId]" class="rounded-md px-2 py-1 text-stone-600 hover:bg-stone-100">
+              <a [routerLink]="['/palii', p.nextId]" [state]="backState()" class="rounded-md px-2 py-1 text-stone-600 hover:bg-stone-100">
                 Successivo →
               </a>
             }
@@ -63,10 +80,22 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
         </p>
       } @else if (!palio.hasValue()) {
         <p class="mt-8 text-stone-500">Caricamento…</p>
-      } @else if (palio.value(); as p) {
+      } @else if (detail(); as p) {
         <header class="mt-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          <p class="text-sm text-stone-500">{{ p.date | date: 'EEEE d MMMM y' : 'UTC' }}</p>
-          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-stone-900">{{ p.name }}</h1>
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-sm text-stone-500">{{ p.date | date: 'EEEE d MMMM y' : 'UTC' }}</p>
+              <h1 class="mt-1 text-2xl font-semibold tracking-tight text-stone-900">{{ p.name }}</h1>
+            </div>
+            @if (p.winner; as w) {
+              <img
+                [src]="flag(w.contrada)"
+                [alt]="'Bandiera della ' + w.contrada"
+                [title]="w.contrada"
+                class="size-16 shrink-0 rounded-md object-contain sm:size-20"
+              />
+            }
+          </div>
           <dl class="mt-4 grid gap-4 sm:grid-cols-4">
             <div class="sm:col-span-1">
               <dt class="text-xs tracking-wide text-stone-500 uppercase">Vincitrice</dt>
@@ -89,105 +118,103 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
           </dl>
         </header>
 
-        <div class="mt-6 flex gap-1 overflow-x-auto border-b border-stone-200" role="tablist">
-          @for (t of tabs(); track t.key) {
-            <button
-              type="button"
-              role="tab"
-              class="-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium"
-              [class]="activeTab() === t.key ? 'border-amber-700 text-amber-900' : 'border-transparent text-stone-500 hover:text-stone-800'"
-              [attr.aria-selected]="activeTab() === t.key"
-              (click)="tab.set(t.key)"
-            >
-              {{ t.label }}
-            </button>
-          }
-        </div>
+        <section [class]="card" aria-labelledby="palio-corsa">
+          <h2 id="palio-corsa" [class]="cardTitle">Corsa</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[40rem]">
+              <thead class="border-b border-stone-200 bg-stone-50">
+                <tr>
+                  <th [class]="th">Arrivo</th><th [class]="th">Contrada</th><th [class]="th">Canape</th>
+                  <th [class]="th">Fantino</th><th [class]="th">Cavallo</th><th [class]="th">Caduta</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                @for (c of corsa(); track c.contrada) {
+                  <tr [class]="c.vincitrice ? 'bg-amber-50' : c.nonPartecipa ? 'text-stone-400' : ''">
+                    <td [class]="td + ' tabular-nums'">{{ c.ordineArrivo ? c.ordineArrivo + '°' : '' }}</td>
+                    <td [class]="td">
+                      <span [class]="c.vincitrice ? 'font-semibold text-amber-900' : 'font-medium text-stone-900'">
+                        {{ c.contrada }}
+                      </span>
+                      @if (c.vincitrice) {
+                        <span class="ml-2 rounded-full bg-amber-700 px-2 py-0.5 text-xs font-medium text-white">Vince</span>
+                      }
+                      @if (c.nonPartecipa) {
+                        <span class="ml-2 text-xs text-stone-500">non corre</span>
+                      }
+                    </td>
+                    <td [class]="td">{{ canape(c.canape) }}</td>
+                    <td [class]="td" [title]="fullName(c.fantino)">{{ name(c.fantino) }}</td>
+                    <td [class]="td">{{ c.cavallo }}</td>
+                    <td [class]="td">{{ c.giroCaduta ? 'Cade al ' + c.giroCaduta + '° giro' : '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        <div class="mt-4 overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
-          @switch (activeTab()) {
-            @case ('corsa') {
-              <table class="w-full min-w-[40rem]">
-                <thead class="border-b border-stone-200 bg-stone-50">
-                  <tr>
-                    <th [class]="th">Arrivo</th><th [class]="th">Contrada</th><th [class]="th">Canape</th>
-                    <th [class]="th">Fantino</th><th [class]="th">Cavallo</th><th [class]="th">Caduta</th>
+        <section [class]="card" aria-labelledby="palio-estrazione">
+          <h2 id="palio-estrazione" [class]="cardTitle">Estrazione e tratta</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[44rem]">
+              <thead class="border-b border-stone-200 bg-stone-50">
+                <tr>
+                  <th [class]="th" title="Ordine di estrazione: posto alle trifore">Trifore</th>
+                  <th [class]="th">Contrada</th><th [class]="th">Partecipa</th>
+                  <th [class]="th" title="Ordine di assegnazione del cavallo">Assegn.</th>
+                  <th [class]="th">Orecchio</th><th [class]="th">Coscia</th>
+                  <th [class]="th">Cavallo</th><th [class]="th">Proprietario</th><th [class]="th">Preso da</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                @for (c of estrazione(); track c.contrada) {
+                  <tr [class.text-stone-400]="c.nonPartecipa">
+                    <td [class]="td + ' tabular-nums'">{{ c.ordine }}</td>
+                    <td [class]="td + ' font-medium text-stone-900'">{{ c.contrada }}</td>
+                    <td [class]="td">{{ entry(c) }}</td>
+                    <td [class]="td + ' tabular-nums'">{{ c.ordineAssegnazione }}</td>
+                    <td [class]="td + ' tabular-nums'">{{ c.orecchio }}</td>
+                    <td [class]="td + ' tabular-nums'">{{ c.coscia }}</td>
+                    <td [class]="td">{{ c.cavallo }}</td>
+                    <td [class]="td">{{ c.proprietarioCavallo }}</td>
+                    <td [class]="td">{{ c.cavalloPresoDa }}</td>
                   </tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100">
-                  @for (c of corsa(); track c.contrada) {
-                    <tr [class]="c.vincitrice ? 'bg-amber-50' : c.nonPartecipa ? 'text-stone-400' : ''">
-                      <td [class]="td + ' tabular-nums'">{{ c.ordineArrivo ? c.ordineArrivo + '°' : '' }}</td>
-                      <td [class]="td">
-                        <span [class]="c.vincitrice ? 'font-semibold text-amber-900' : 'font-medium text-stone-900'">
-                          {{ c.contrada }}
-                        </span>
-                        @if (c.vincitrice) {
-                          <span class="ml-2 rounded-full bg-amber-700 px-2 py-0.5 text-xs font-medium text-white">Vince</span>
-                        }
-                        @if (c.nonPartecipa) {
-                          <span class="ml-2 text-xs text-stone-500">non corre</span>
-                        }
-                      </td>
-                      <td [class]="td">{{ canape(c.canape) }}</td>
-                      <td [class]="td" [title]="fullName(c.fantino)">{{ name(c.fantino) }}</td>
-                      <td [class]="td">{{ c.cavallo }}</td>
-                      <td [class]="td">{{ c.giroCaduta ? 'Cade al ' + c.giroCaduta + '° giro' : '' }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            @case ('estrazione') {
-              <table class="w-full min-w-[44rem]">
-                <thead class="border-b border-stone-200 bg-stone-50">
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section [class]="card" aria-labelledby="palio-dirigenze">
+          <h2 id="palio-dirigenze" [class]="cardTitle">Dirigenze</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[40rem]">
+              <thead class="border-b border-stone-200 bg-stone-50">
+                <tr>
+                  <th [class]="th">Contrada</th><th [class]="th">Capitano</th><th [class]="th">Priore</th>
+                  <th [class]="th">Barbaresco</th><th [class]="th">Mangini</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                @for (c of alfabetico(); track c.contrada) {
                   <tr>
-                    <th [class]="th" title="Ordine di estrazione: posto alle trifore">Trifore</th>
-                    <th [class]="th">Contrada</th><th [class]="th">Partecipa</th>
-                    <th [class]="th" title="Ordine di assegnazione del cavallo">Assegn.</th>
-                    <th [class]="th">Orecchio</th><th [class]="th">Coscia</th>
-                    <th [class]="th">Cavallo</th><th [class]="th">Proprietario</th><th [class]="th">Preso da</th>
+                    <td [class]="td + ' font-medium text-stone-900'">{{ c.contrada }}</td>
+                    <td [class]="td">{{ c.capitano }}</td>
+                    <td [class]="td">{{ c.priore }}</td>
+                    <td [class]="td">{{ c.barbaresco }}</td>
+                    <td [class]="td">{{ c.mangini.join(', ') }}</td>
                   </tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100">
-                  @for (c of estrazione(); track c.contrada) {
-                    <tr [class.text-stone-400]="c.nonPartecipa">
-                      <td [class]="td + ' tabular-nums'">{{ c.ordine }}</td>
-                      <td [class]="td + ' font-medium text-stone-900'">{{ c.contrada }}</td>
-                      <td [class]="td">{{ entry(c) }}</td>
-                      <td [class]="td + ' tabular-nums'">{{ c.ordineAssegnazione }}</td>
-                      <td [class]="td + ' tabular-nums'">{{ c.orecchio }}</td>
-                      <td [class]="td + ' tabular-nums'">{{ c.coscia }}</td>
-                      <td [class]="td">{{ c.cavallo }}</td>
-                      <td [class]="td">{{ c.proprietarioCavallo }}</td>
-                      <td [class]="td">{{ c.cavalloPresoDa }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            @case ('dirigenze') {
-              <table class="w-full min-w-[40rem]">
-                <thead class="border-b border-stone-200 bg-stone-50">
-                  <tr>
-                    <th [class]="th">Contrada</th><th [class]="th">Capitano</th><th [class]="th">Priore</th>
-                    <th [class]="th">Barbaresco</th><th [class]="th">Mangini</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100">
-                  @for (c of alfabetico(); track c.contrada) {
-                    <tr>
-                      <td [class]="td + ' font-medium text-stone-900'">{{ c.contrada }}</td>
-                      <td [class]="td">{{ c.capitano }}</td>
-                      <td [class]="td">{{ c.priore }}</td>
-                      <td [class]="td">{{ c.barbaresco }}</td>
-                      <td [class]="td">{{ c.mangini.join(', ') }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            @case ('prove') {
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        @if (p.prove.length) {
+          <section [class]="card" aria-labelledby="palio-prove">
+            <h2 id="palio-prove" [class]="cardTitle">Prove</h2>
+            <div class="overflow-x-auto">
               <table class="w-full min-w-[52rem]">
                 <thead class="border-b border-stone-200 bg-stone-50">
                   <tr>
@@ -223,12 +250,42 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
                   }
                 </tbody>
               </table>
-              <p class="border-t border-stone-100 px-3 py-2 text-xs text-stone-500">
-                Posto al canape per ogni prova; in evidenza il fantino quando è diverso da quello del Palio.
-              </p>
-            }
-          }
-        </div>
+            </div>
+            <p class="border-t border-stone-100 px-4 py-2 text-xs text-stone-500">
+              Posto al canape per ogni prova; in evidenza il fantino quando è diverso da quello del Palio.
+            </p>
+          </section>
+        }
+
+        @if (historyItems().length) {
+          <section [class]="card" aria-labelledby="palio-storico">
+            <h2 id="palio-storico" [class]="cardTitle">Storico modifiche</h2>
+            <ul class="divide-y divide-stone-100">
+              @for (h of historyItems(); track h.id) {
+                <li class="px-4 py-3">
+                  <details>
+                    <summary class="cursor-pointer text-sm text-stone-700">
+                      <span class="font-medium text-stone-900">{{ h.user }}</span>,
+                      {{ h.at | date: 'd MMM y, HH:mm' }} ·
+                      {{ h.changes.length === 1 ? '1 campo' : h.changes.length + ' campi' }}
+                    </summary>
+                    <table class="mt-2 w-full text-sm">
+                      <tbody class="divide-y divide-stone-100">
+                        @for (c of h.changes; track $index) {
+                          <tr>
+                            <td class="py-1 pr-3 text-stone-500">{{ c.field }}</td>
+                            <td class="py-1 pr-3 text-stone-400 line-through">{{ c.before ?? '—' }}</td>
+                            <td class="py-1 text-stone-900">{{ c.after ?? '—' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </details>
+                </li>
+              }
+            </ul>
+          </section>
+        }
       }
     </section>
   `,
@@ -236,28 +293,33 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
 export class PalioDetail {
   private readonly api = inject(PaliiApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly auth = inject(AuthService);
 
   protected readonly icons = ICONS;
   protected readonly th = TH;
   protected readonly td = TD;
+  protected readonly card = CARD;
+  protected readonly cardTitle = CARD_TITLE;
   protected readonly name = fantinoName;
   protected readonly fullName = fantinoFullName;
   protected readonly canape = canapeLabel;
+  protected readonly flag = contradaFlag;
   protected readonly listUrl = this.api.listUrl;
+  /**
+   * Pagina da cui si è arrivati, se non è l'elenco (es. la scheda di un fantino): resta anche
+   * passando al Palio precedente o successivo e ricaricando (sta nella history del browser).
+   */
+  protected readonly back = signal<PalioBackLink | null>(backLinkOf(globalThis.history?.state));
+  protected readonly backState = computed(() => (this.back() ? { back: this.back() } : undefined));
 
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? undefined)));
   protected readonly palio = this.api.get(this.id);
-  protected readonly tab = signal<Tab>('corsa');
-
-  protected readonly tabs = computed(() =>
-    TABS.filter((t) => t.key !== 'prove' || (this.palio.value()?.prove.length ?? 0) > 0),
-  );
-  /** La scheda scelta, se c'è anche in questo Palio (es. senza prove si torna alla corsa). */
-  protected readonly activeTab = computed(() =>
-    this.tabs().some((t) => t.key === this.tab()) ? this.tab() : 'corsa',
-  );
-
-  private readonly contrade = computed(() => this.palio.value()?.contrade ?? []);
+  protected readonly detail = computed(() => valueOf(this.palio));
+  private readonly history = this.api.history(this.id);
+  /** Storico delle modifiche; vuoto se non si riesce a leggerlo (la scheda resta visibile). */
+  protected readonly historyItems = computed(() => valueOf(this.history) ?? []);
+  protected readonly canEdit = computed(() => this.auth.can('palii.edit'));
+  private readonly contrade = computed(() => this.detail()?.contrade ?? []);
   /** Ordine d'arrivo, poi canape; chi non corre in fondo. */
   protected readonly corsa = computed(() =>
     [...this.contrade()].sort(
@@ -275,7 +337,7 @@ export class PalioDetail {
 
   /** Tabella delle prove: una riga per contrada, una colonna per prova. */
   protected readonly prove = computed(() => {
-    const palio = this.palio.value();
+    const palio = this.detail();
     if (!palio) return [];
     const fantinoPalio = new Map(palio.contrade.map((c) => [c.contrada, c.fantino?.nome ?? null]));
     const names = new Set(palio.prove.flatMap((p) => p.entries.map((e) => e.contrada)));

@@ -23,3 +23,19 @@ export async function findSameDatePalio(
   const row = rows[0];
   return row ? { id: Number(row.id), sourceCode: row.source_code } : null;
 }
+
+/**
+ * Palio con questo codice corretto a mano dalla pagina Palii (`palii.modificato_a_mano`):
+ * reimportarlo cancellerebbe le correzioni. `null` se non c'è o non è stato modificato.
+ */
+export async function findManuallyEditedPalio(
+  db: Queryable,
+  sourceCode: string,
+): Promise<{ id: number; sourceCode: string } | null> {
+  const { rows } = await db.query(
+    'SELECT id, source_code FROM palii WHERE source_code = $1 AND modificato_a_mano',
+    [sourceCode],
+  );
+  const row = rows[0];
+  return row ? { id: Number(row.id), sourceCode: row.source_code } : null;
+}

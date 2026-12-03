@@ -37,7 +37,7 @@ import {
   loadContradeMap,
 } from '../lib/entities.js';
 import { recomputeContradaCuffia } from '../lib/recompute-contrada-cuffia.js';
-import { findSameDatePalio } from '../lib/palio-same-date.js';
+import { findManuallyEditedPalio, findSameDatePalio } from '../lib/palio-same-date.js';
 
 loadEnvFiles();
 
@@ -57,6 +57,7 @@ Options:
   --fail-fast              Stop on first fetch/parse/import error
   --allow-same-date        Import even if another Palio of the same type already has that date
                            (by default it is skipped as a probable duplicate with another code)
+  --overwrite-manual       Re-import Palii corrected by hand on the Palii page (loses the corrections)
   --help                   Show this help
 
 Examples:
@@ -72,6 +73,7 @@ function parseArgs(argv) {
     failFast: false,
     untilDate: null,
     allowSameDate: false,
+    overwriteManual: false,
   };
   let explicitMax = false;
   let usedSourceCode = false;
@@ -88,6 +90,7 @@ function parseArgs(argv) {
     } else if (a === '--delay-ms' && argv[i + 1]) opts.delayMs = Number(argv[++i]);
     else if (a === '--fail-fast') opts.failFast = true;
     else if (a === '--allow-same-date') opts.allowSameDate = true;
+    else if (a === '--overwrite-manual') opts.overwriteManual = true;
     else if (a === '--help') {
       console.log(HELP_TEXT);
       process.exit(0);
@@ -129,7 +132,8 @@ async function persistPalio(
      ON CONFLICT (source_code) DO UPDATE
        SET data_palio = EXCLUDED.data_palio,
            straordinario = EXCLUDED.straordinario,
-           pittore_drappellone = EXCLUDED.pittore_drappellone
+           pittore_drappellone = EXCLUDED.pittore_drappellone,
+           modificato_a_mano = false
      RETURNING id`,
     [
       sommario.sourceCode,
@@ -423,6 +427,20 @@ async function main() {
         url = prevPalioUrlFromHtml(canapeHtml);
         if (url && fetched < opts.max) await sleep(opts.delayMs);
         continue;
+      }
+
+      if (!opts.overwriteManual) {
+        const edited = await findManuallyEditedPalio(client, sommario.sourceCode);
+        if (edited) {
+          const msg =
+            `il Palio ${edited.sourceCode} (id ${edited.id}) è stato corretto a mano dalla pagina Palii; ` +
+            'reimportarlo cancellerebbe le correzioni: se è quello che vuoi rilancia con --overwrite-manual';
+          console.error(`SKIP (modificato a mano): ${msg}`);
+          errors.push({ code, msg });
+          url = prevPalioUrlFromHtml(canapeHtml);
+          if (url && fetched < opts.max) await sleep(opts.delayMs);
+          continue;
+        }
       }
 
       if (!opts.allowSameDate) {

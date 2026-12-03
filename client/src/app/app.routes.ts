@@ -64,6 +64,59 @@ export const routes: Routes = [
             path: ':id',
             loadComponent: () => import('./features/palii/palio-detail').then((m) => m.PalioDetail),
           },
+          {
+            path: ':id/modifica',
+            canActivate: [permissionGuard('palii.edit')],
+            loadComponent: () => import('./features/palii/palio-edit').then((m) => m.PalioEdit),
+          },
+        ],
+      },
+      {
+        path: 'fantini',
+        canActivate: [permissionGuard('palii.view')],
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./features/fantini/fantini-list').then((m) => m.FantiniList),
+          },
+          {
+            path: 'nuovo',
+            canActivate: [permissionGuard('palii.edit')],
+            loadComponent: () => import('./features/fantini/fantino-form').then((m) => m.FantinoForm),
+          },
+          {
+            path: ':id',
+            loadComponent: () => import('./features/fantini/fantino-detail').then((m) => m.FantinoDetail),
+          },
+          {
+            path: ':id/modifica',
+            canActivate: [permissionGuard('palii.edit')],
+            loadComponent: () => import('./features/fantini/fantino-form').then((m) => m.FantinoForm),
+          },
+        ],
+      },
+      {
+        path: 'cavalli',
+        canActivate: [permissionGuard('palii.view')],
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./features/cavalli/cavalli-list').then((m) => m.CavalliList),
+          },
+          {
+            path: 'nuovo',
+            canActivate: [permissionGuard('palii.edit')],
+            loadComponent: () => import('./features/cavalli/cavallo-form').then((m) => m.CavalloForm),
+          },
+          {
+            path: ':id',
+            loadComponent: () => import('./features/cavalli/cavallo-detail').then((m) => m.CavalloDetail),
+          },
+          {
+            path: ':id/modifica',
+            canActivate: [permissionGuard('palii.edit')],
+            loadComponent: () => import('./features/cavalli/cavallo-form').then((m) => m.CavalloForm),
+          },
         ],
       },
       {

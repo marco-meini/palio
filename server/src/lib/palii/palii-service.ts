@@ -18,7 +18,7 @@ import type {
 
 export const PAGE_SIZE = 50;
 
-const PROVE = ['Prima prova', 'Seconda prova', 'Terza prova', 'Quarta prova', 'Prova generale', 'Provaccia'];
+export const PROVE = ['Prima prova', 'Seconda prova', 'Terza prova', 'Quarta prova', 'Prova generale', 'Provaccia'];
 
 /** Archivio dei Palii in sola lettura: elenco filtrato e scheda completa di un Palio. */
 export class PaliiService {

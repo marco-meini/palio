@@ -1,29 +1,47 @@
 import type { Request, Response } from 'express';
 import { Abstract_Controller } from './abstract.controller.js';
 import type { Environment } from '../environment.js';
+import { currentUser } from '../lib/auth/auth-guard.js';
 import { createDb } from '../lib/db.js';
 import { badRequest } from '../lib/http-error.js';
 import type { PalioFilters, PalioKind } from '../lib/palii/palii-dto.js';
+import { PaliiEditService } from '../lib/palii/palii-edit-service.js';
+import { parsePalioEdit } from '../lib/palii/palii-edit-validation.js';
 import { PaliiService } from '../lib/palii/palii-service.js';
+import { recomputeContradaCuffia } from '../lib/recompute-contrada-cuffia.js';
 import { ModelPaliiArchive } from '../model/palii-archive.model.js';
+import { ModelPalioEditor } from '../model/palii-editor.model.js';
 
 /** Massima lunghezza del testo cercato. */
 const MAX_QUERY_CHARS = 100;
 
 /**
- * Archivio dei Palii in sola lettura (`palii.view`): `GET /api/palii` (elenco filtrato, a
- * pagine), `GET /api/palii/filtri` (contrade e anni per i filtri), `GET /api/palii/:id` (scheda).
+ * Archivio dei Palii. Con `palii.view`: `GET /api/palii` (elenco filtrato, a pagine),
+ * `GET /api/palii/filtri` (contrade e anni per i filtri), `GET /api/palii/:id` (scheda),
+ * `GET /api/palii/:id/storico` (modifiche fatte a mano). Con `palii.edit`:
+ * `GET|PUT /api/palii/:id/modifica` (scheda da modificare) e
+ * `GET /api/palii/anagrafica/fantini|cavalli?q=` (ricerca per sceglierli).
  */
 export class PaliiController extends Abstract_Controller {
   private readonly palii: PaliiService;
+  private readonly editor: PaliiEditService;
 
   constructor(env: Environment) {
     super(env, 'palii');
-    this.palii = new PaliiService(new ModelPaliiArchive(createDb(env.pgConnection)));
+    const db = createDb(env.pgConnection);
+    this.palii = new PaliiService(new ModelPaliiArchive(db));
+    this.editor = new PaliiEditService(new ModelPalioEditor(db), () =>
+      env.pgConnection.withClient((client) => recomputeContradaCuffia(client)),
+    );
     const view = env.auth.guard.require('palii.view');
+    const edit = env.auth.guard.require('palii.edit');
     this.router.get('/palii', view, this.list.bind(this));
     this.router.get('/palii/filtri', view, this.filters.bind(this));
+    this.router.get('/palii/anagrafica/:kind', edit, this.search.bind(this));
     this.router.get('/palii/:id', view, this.get.bind(this));
+    this.router.get('/palii/:id/storico', view, this.history.bind(this));
+    this.router.get('/palii/:id/modifica', edit, this.getEdit.bind(this));
+    this.router.put('/palii/:id/modifica', edit, this.save.bind(this));
   }
 
   private async list(req: Request, res: Response): Promise<void> {
@@ -35,7 +53,36 @@ export class PaliiController extends Abstract_Controller {
   }
 
   private async get(req: Request, res: Response): Promise<void> {
-    res.send(await this.palii.get(positiveInt(req.params['id'], 'Id non valido')));
+    res.send(await this.palii.get(idParam(req)));
+  }
+
+  private async history(req: Request, res: Response): Promise<void> {
+    res.send(await this.editor.history(idParam(req)));
+  }
+
+  private async getEdit(req: Request, res: Response): Promise<void> {
+    res.send(await this.editor.get(idParam(req)));
+  }
+
+  private async save(req: Request, res: Response): Promise<void> {
+    const user = currentUser(req);
+    const { dto } = await this.editor.save(idParam(req), parsePalioEdit(req.body), {
+      id: user.id,
+      name: user.display_name,
+    });
+    res.send(dto);
+  }
+
+  private async search(req: Request, res: Response): Promise<void> {
+    const kind = req.params['kind'];
+    if (kind !== 'fantini' && kind !== 'cavalli') throw badRequest('Anagrafica non valida');
+    const q = typeof req.query['q'] === 'string' ? req.query['q'].trim() : '';
+    if (q.length < 2) {
+      res.send([]);
+      return;
+    }
+    if (q.length > MAX_QUERY_CHARS) throw badRequest('Testo da cercare troppo lungo');
+    res.send(await this.editor.search(kind, q));
   }
 }
 
@@ -75,6 +122,10 @@ export function parsePaliiFilters(query: Request['query']): PalioFilters {
 
 function isKind(value: string): value is PalioKind {
   return value === 'ordinari' || value === 'straordinari';
+}
+
+function idParam(req: Request): number {
+  return positiveInt(req.params['id'], 'Id non valido');
 }
 
 function positiveInt(value: unknown, message: string): number {

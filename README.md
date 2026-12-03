@@ -88,7 +88,10 @@ quella di ZITADEL.
 **Permessi = ruoli del progetto Dimmelo su ZITADEL** (stesse chiavi):
 
 - `chat.use` — usare la chat Dimmelo;
-- `palii.view` — consultare l'archivio dei Palii (pagina *Palii*);
+- `palii.view` — consultare l'archivio dei Palii, dei fantini e dei cavalli (pagine *Palii*,
+  *Fantini* e *Cavalli*); `palii.edit` — correggerne i dati e aggiungere fantini e cavalli nuovi
+  (comprende vedere; un Palio corretto a mano non viene più reimportato dallo scraper, salvo
+  `--overwrite-manual`; di un fantino o cavallo corretto a mano lo scraper non riscrive i dati);
 - `users.view` — vedere gli utenti; `users.manage` — gestirli (comprende vedere).
 
 Entra solo chi ha almeno un ruolo: lo controlla Dimmelo (non ZITADEL), così chi entra con un
@@ -133,7 +136,7 @@ cd server && npm run import:dimmelo-users                # lo fa (scrive su ZITA
 
 #### Configurazione su ZITADEL (una volta)
 
-1. **Progetto `Dimmelo`** con i ruoli `chat.use`, `palii.view`, `users.view`, `users.manage` e l'opzione
+1. **Progetto `Dimmelo`** con i ruoli `chat.use`, `palii.view`, `palii.edit`, `users.view`, `users.manage` e l'opzione
    *Return user roles during authentication* (non *Only authorized users can authenticate*: il
    controllo lo fa Dimmelo, per poter proporre un altro account). Il suo id va in
    `ZITADEL_PROJECT_ID`.
@@ -198,6 +201,12 @@ Route di autenticazione e utenti:
 | POST/PUT/DELETE | `/api/users[/:id[/invite\|disable\|enable]]` | `users.manage` | Gestione utenti |
 | GET/DELETE | `/api/chats[/:id]` | `chat.use` | Chat salvate dell'utente: elenco, conversazione, eliminazione |
 | GET | `/api/palii?annoDa&annoA&vincitrice&tipo&q&pagina`, `/api/palii/filtri`, `/api/palii/:id` | `palii.view` | Archivio dei Palii: elenco filtrato (50 per pagina), valori per i filtri, scheda completa (corsa, estrazione e tratta, dirigenze, prove) |
+| GET | `/api/palii/:id/storico` | `palii.view` | Modifiche fatte a mano: chi, quando, campi prima/dopo |
+| GET/PUT | `/api/palii/:id/modifica`, `/api/palii/anagrafica/fantini\|cavalli?q=` | `palii.edit` | Scheda da modificare e salvataggio (409 se nel frattempo un altro ha salvato); ricerca di fantini e cavalli in anagrafica |
+| GET | `/api/fantini?q&pagina`, `/api/fantini/:id`, `/api/fantini/:id/storico` | `palii.view` | Fantini: elenco (50 per pagina), scheda con i Palii corsi, storico delle correzioni |
+| POST/PUT | `/api/fantini`, `/api/fantini/:id` | `palii.edit` | Nuovo fantino e correzione di nome e soprannome (409 per un doppione o se nel frattempo un altro ha salvato) |
+| GET | `/api/cavalli?q&pagina`, `/api/cavalli/:id`, `/api/cavalli/:id/storico` | `palii.view` | Cavalli: elenco (50 per pagina), scheda con i Palii corsi (fantino, proprietario), storico delle correzioni |
+| POST/PUT | `/api/cavalli`, `/api/cavalli/:id` | `palii.edit` | Nuovo cavallo e correzione del nome (409 per un doppione o se nel frattempo un altro ha salvato) |
 | POST | `/api/chat` | `chat.use` | Domanda `{ conversationId?, message }`, risposta in streaming (SSE); senza `conversationId` crea la chat e ne genera il titolo con l'AI (`ANTHROPIC_TITLE_MODEL`, default `ANTHROPIC_MODEL`) |
 
 `GET /api/health` resta pubblico (monitoring).

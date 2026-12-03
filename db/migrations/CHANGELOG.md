@@ -1,5 +1,22 @@
 ## WIP
 
+### 0007_cavalli_modifiche.sql
+- `cavalli.modificato_a_mano` — cavallo corretto o creato dalla pagina Cavalli (`palii.edit`): `scrape-ilpalio` lo collega ai Palii ma non ne riscrive il nome; i cavalli già inseriti a mano (`source_id` `manuale-…`) partono con il flag a true
+- `cavallo_modifica` — storico dei salvataggi: utente, `changes` jsonb `[{field, before, after}]`, data; owner `app_palio` esplicito
+- `REVOKE` su `palio_chat_ro`: lo storico contiene nomi di utenti
+- Cavalli creati a mano: `source_id` `manuale-<uuid>`
+
+### 0006_fantini_modifiche.sql
+- `fantini.modificato_a_mano` — fantino corretto o creato dalla pagina Fantini (`palii.edit`): `scrape-ilpalio` lo collega ai Palii ma non ne riscrive nome e soprannome; i fantini già inseriti a mano (`source_id` `manuale-…`) partono con il flag a true
+- `fantino_modifica` — storico dei salvataggi: utente (`user_id`, `user_name`), `changes` jsonb `[{field, before, after}]`, data
+- `REVOKE` su `palio_chat_ro`: lo storico contiene nomi di utenti
+- Fantini creati a mano: `source_id` `manuale-<uuid>`
+
+### 0005_palii_modifiche.sql
+- `palii.modificato_a_mano` — Palio corretto dalla pagina Palii (`palii.edit`): `scrape-ilpalio` lo salta, salvo `--overwrite-manual` (che azzera il flag)
+- `palio_modifica` — storico dei salvataggi: utente (`user_id`, `user_name`), `changes` jsonb `[{field, before, after}]`, data
+- `REVOKE` su `palio_chat_ro`: lo storico contiene nomi di utenti
+
 ### 0004_chat_history.sql
 - `chat_conversation` (utente, titolo generato dall'AI, ultima attività) e `chat_message` (ruolo `user`/`assistant`, testo): chat salvate per utente
 - `REVOKE` su `palio_chat_ro`: le conversazioni sono private

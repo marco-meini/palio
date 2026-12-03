@@ -43,4 +43,15 @@ export const ICONS = {
   chevronLeft: ['m15 18-6-6 6-6'],
   chevronRight: ['m9 18 6-6-6-6'],
   search: ['m21 21-4.34-4.34', 'M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0'],
+  pencil: ['M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
+  plus: ['M5 12h14', 'M12 5v14'],
+  /** Il drappellone appeso all'asta: il Palio. */
+  drappellone: ['M4 3h16', 'M6 3v14l6 4l6-4V3', 'M9 8h6', 'M9 12h6'],
+  /** Cavallo, da Tabler Icons (MIT). */
+  horse: [
+    'M7 10l-.85 8.507a1.357 1.357 0 0 0 1.35 1.493h.146a2 2 0 0 0 1.857 -1.257l.994 -2.486a2 2 0 0 1 1.857 -1.257h1.292a2 2 0 0 1 1.857 1.257l.994 2.486a2 2 0 0 0 1.857 1.257h.146a1.37 1.37 0 0 0 1.364 -1.494l-.864 -9.506h-8c0 -3 -3 -5 -6 -5l-3 6l2 2l3 -2z',
+    'M22 14v-2a3 3 0 0 0 -3 -3',
+  ],
+  /** Cap da fantino visto di lato: calotta, bottone, cucitura e visiera. */
+  jockeyCap: ['M1.5 17a8.5 8.5 0 0 1 17 0z', 'M18.5 17h1.5c1.7 0 2.5-.9 2.5-2.2', 'M10 8.5V7', 'M10 8.5V17'],
 } as const satisfies Record<string, readonly string[]>;

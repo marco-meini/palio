@@ -1,0 +1,165 @@
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { CavalliApi, type CavalliQuery } from '../../core/api/cavalli-api';
+import { winRate } from '../../core/api/fantini-api';
+import { valueOf } from '../../core/api/palii-api';
+import { AuthService } from '../../core/auth/auth.service';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../core/layout/buttons';
+import { Icon, ICONS } from '../../core/layout/icon';
+
+const FIELD =
+  'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20';
+
+/** Anagrafica dei cavalli: ricerca per nome, dal più recente. */
+@Component({
+  selector: 'app-cavalli-list',
+  imports: [RouterLink, Icon],
+  template: `
+    <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-stone-900">Cavalli</h1>
+          <p class="mt-1 text-sm text-stone-600">I cavalli dell'archivio, con i Palii corsi e vinti.</p>
+        </div>
+        @if (canEdit()) {
+          <a routerLink="nuovo" [class]="primary">
+            <app-icon [paths]="icons.plus" class="mr-1.5 size-4" /> Nuovo cavallo
+          </a>
+        }
+      </div>
+
+      <form class="mt-6 rounded-xl border border-stone-200 bg-white p-4 shadow-sm" (submit)="$event.preventDefault()" role="search">
+        <label class="relative block">
+          <span class="sr-only">Cerca cavallo</span>
+          <app-icon [paths]="icons.search" class="absolute top-2.5 left-3 size-4 text-stone-400" />
+          <input
+            type="search"
+            [class]="field + ' pl-9'"
+            placeholder="Nome del cavallo"
+            [value]="search()"
+            (input)="onSearch($any($event.target).value)"
+          />
+        </label>
+      </form>
+
+      <p class="mt-4 min-h-6 text-sm text-stone-600">
+        @if (loaded(); as l) {
+          {{ l.total === 1 ? '1 cavallo' : l.total + ' cavalli' }}
+        }
+      </p>
+
+      @if (cavalli.error()) {
+        <p class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+          Impossibile caricare i cavalli.
+        </p>
+      } @else if (cavalli.isLoading() && !cavalli.hasValue()) {
+        <p class="mt-6 text-stone-500">Caricamento…</p>
+      } @else if ((loaded()?.total ?? 0) === 0) {
+        <p class="mt-6 rounded-xl border border-dashed border-stone-300 p-8 text-center text-stone-500">
+          Nessun cavallo trovato.
+        </p>
+      } @else {
+        <div class="mt-2 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm" [class.opacity-60]="cavalli.isLoading()">
+          <div
+            class="hidden grid-cols-[2fr_4rem_4rem_4rem_7rem] gap-4 border-b border-stone-200 bg-stone-50 px-4 py-2 text-xs font-medium tracking-wide text-stone-500 uppercase md:grid"
+            aria-hidden="true"
+          >
+            <span>Nome</span><span class="text-right">Palii</span><span class="text-right">Vinti</span
+            ><span class="text-right">%</span><span class="text-right">Anni</span>
+          </div>
+          <ul class="divide-y divide-stone-200">
+            @for (f of loaded()?.items ?? []; track f.id) {
+              <li>
+                <a
+                  [routerLink]="[f.id]"
+                  class="grid grid-cols-2 gap-x-4 gap-y-1 px-4 py-3 hover:bg-amber-50/60 md:grid-cols-[2fr_4rem_4rem_4rem_7rem] md:items-center"
+                >
+                  <span class="col-span-2 font-medium text-stone-900 md:col-span-1">{{ f.nome }}</span>
+                  <span class="text-sm text-stone-600 tabular-nums md:text-right">
+                    <span class="md:hidden">Palii </span>{{ f.palii }}
+                  </span>
+                  <span class="text-right text-sm tabular-nums" [class.font-semibold]="f.vittorie > 0" [class.text-amber-900]="f.vittorie > 0">
+                    <span class="font-normal text-stone-600 md:hidden">Vinti </span>{{ f.vittorie }}
+                  </span>
+                  <span class="text-sm text-stone-600 tabular-nums md:text-right">
+                    @if (f.vittorie > 0) {
+                      {{ rate(f) }}<span class="md:hidden"> di vittorie</span>
+                    }
+                  </span>
+                  <span class="text-right text-sm text-stone-500 tabular-nums">
+                    @if (f.firstYear) {
+                      {{ f.firstYear === f.lastYear ? f.firstYear : f.firstYear + '–' + f.lastYear }}
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+
+        @if (pages() > 1) {
+          <nav class="mt-4 flex items-center justify-between gap-2" aria-label="Pagine">
+            <button type="button" [class]="secondary" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
+              <app-icon [paths]="icons.chevronLeft" class="mr-1 size-4" /> Precedente
+            </button>
+            <span class="text-sm text-stone-600">Pagina {{ page() }} di {{ pages() }}</span>
+            <button type="button" [class]="secondary" [disabled]="page() >= pages()" (click)="goToPage(page() + 1)">
+              Successiva <app-icon [paths]="icons.chevronRight" class="ml-1 size-4" />
+            </button>
+          </nav>
+        }
+      }
+    </section>
+  `,
+})
+export class CavalliList {
+  private readonly api = inject(CavalliApi);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+
+  protected readonly field = FIELD;
+  protected readonly primary = BUTTON_PRIMARY;
+  protected readonly secondary = BUTTON_SECONDARY;
+  protected readonly icons = ICONS;
+  protected readonly rate = winRate;
+  protected readonly canEdit = computed(() => this.auth.can('palii.edit'));
+
+  protected readonly query = toSignal(
+    this.route.queryParamMap.pipe(
+      map((params): CavalliQuery => ({ q: params.get('q') ?? undefined, pagina: params.get('pagina') ?? undefined })),
+    ),
+    { initialValue: {} as CavalliQuery },
+  );
+  protected readonly cavalli = this.api.list(this.query);
+  protected readonly loaded = computed(() => valueOf(this.cavalli));
+  protected readonly page = computed(() => this.loaded()?.page ?? 1);
+  protected readonly pages = computed(() => {
+    const value = this.loaded();
+    return value ? Math.max(1, Math.ceil(value.total / value.pageSize)) : 1;
+  });
+
+  protected readonly search = signal('');
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    effect(() => this.search.set(this.query().q ?? ''));
+  }
+
+  protected onSearch(value: string): void {
+    this.search.set(value);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.navigate({ q: value.trim() || null, pagina: null }), 300);
+  }
+
+  protected goToPage(page: number): void {
+    this.navigate({ pagina: page > 1 ? String(page) : null });
+    globalThis.scrollTo?.({ top: 0 });
+  }
+
+  private navigate(queryParams: Record<string, string | null>): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge' });
+  }
+}

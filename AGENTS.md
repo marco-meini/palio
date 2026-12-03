@@ -86,7 +86,7 @@ Nota: il README può citare Fastify storicamente — il server è **Express**.
 
 - Tool chat/MCP: **solo** `SELECT` / `WITH` / `EXPLAIN` — enforced da `assertReadOnlySql` in `lib/postgres-cli.ts`
 - Nessun INSERT/UPDATE/DELETE/DDL esposto all’assistente
-- Scrivere/modificare dati solo via scraper, task espliciti, o migration SQL — mai “aiutare” la chat a scrivere
+- Scrivere/modificare dati solo via scraper, task espliciti, migration SQL o la modifica di Palii, fantini e cavalli dall'app (`palii.edit`, con storico in `palio_modifica`, `fantino_modifica`, `cavallo_modifica`) — mai “aiutare” la chat a scrivere
 - Preferire `CHAT_DATABASE_URL` (ruolo RO); non indebolire i guardrail per “comodità”
 - Errori utente in italiano quando possibile; rate-limit Anthropic: messaggio chiaro (vedi `chat.controller.ts`)
 
@@ -125,6 +125,7 @@ UI esistente: palette ambrata/stone. Nuove schermate: allinearsi al look Dimmelo
 - Ogni modifica di schema è un **nuovo** file `db/migrations/NNNN_descrizione.sql` (numero successivo, nome in snake_case minuscolo), che l'utente esegue a mano; nota descrittiva in `db/migrations/CHANGELOG.md`.
 - Non modificare uno script già consegnato/eseguito (in particolare quelli in `db/migrations/released/`): per correggere se ne scrive uno nuovo.
 - Le migrazioni in produzione girano come superuser con il ruolo applicativo (`PG_APP_ROLE`, di norma `app_palio`): gli oggetti creati sono suoi.
+- Ogni tabella (o vista, sequenza non identity) nuova ha **sempre** l'owner esplicito nello script: `ALTER TABLE … OWNER TO app_palio;` (in un `DO` con `IF EXISTS` sul ruolo). Non contare sul ruolo con cui lo script viene lanciato.
 - Bootstrap: `db/bootstrap/` (istanza, DB, pgvector)
 - Config skill Postgres (non versionata): `.skills/postgres/config.toml`, profile tipico `local`
 - Tabelle di autenticazione (`app_user`, `user_session`) mai leggibili da `palio_chat_ro`

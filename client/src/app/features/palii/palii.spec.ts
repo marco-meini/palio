@@ -3,9 +3,19 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { canapeLabel, fantinoFullName, fantinoName, type PalioDetailDto, type PartecipazioneDto } from '../../core/api/palii-api';
+import {
+  canapeLabel,
+  fantinoFullName,
+  fantinoName,
+  type PalioDetailDto,
+  type PalioEditDto,
+  type PartecipazioneDto,
+} from '../../core/api/palii-api';
 import { PaliiList } from './palii-list';
 import { PalioDetail } from './palio-detail';
+import { formatItalianDate, parseItalianDate } from './date-input';
+import { PalioEdit } from './palio-edit';
+import { PersonPicker } from './person-picker';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -133,5 +143,211 @@ describe('PalioDetail', () => {
     expect(rows[1]).toContain('Cade al 3° giro');
     expect(fixture.nativeElement.textContent).not.toContain('Prove');
     expect(fixture.nativeElement.textContent).toContain('Precedente');
+  });
+
+  it('arrivando dalla scheda di un fantino si torna lì, non all\'elenco', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '7' })) } },
+      ],
+    });
+    history.replaceState({ back: { url: '/fantini/1', label: 'Aceto' } }, '');
+    try {
+      const fixture = TestBed.createComponent(PalioDetail);
+      fixture.detectChanges();
+      const link = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+      expect(link.getAttribute('href')).toBe('/fantini/1');
+      expect(link.textContent).toContain('Aceto');
+    } finally {
+      history.replaceState(null, '');
+    }
+  });
+
+  it('se lo storico non si legge la scheda resta intera (bandiera, righe)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '7' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PalioDetail);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    await flush();
+    http.expectOne('/api/palii/7/storico').flush({ message: 'boom' }, { status: 500, statusText: 'Error' });
+    http.expectOne('/api/palii/7').flush({
+      id: 7,
+      date: '2026-08-17',
+      name: "Palio dell'Assunta",
+      straordinario: false,
+      pittore: null,
+      winner: { contrada: 'Nicchio', fantino: null, cavallo: null },
+      previousId: null,
+      nextId: null,
+      contrade: [partecipazione({ contrada: 'Nicchio', vincitrice: true, canape: 4, ordineArrivo: 1 })],
+      prove: [],
+    } satisfies PalioDetailDto);
+    await flush();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header img')?.getAttribute('src')).toBe('contrade/nicchio.webp');
+    expect(el.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(el.textContent).not.toContain('Storico modifiche');
+  });
+});
+
+describe('Data in italiano', () => {
+  it('gg/mm/aaaa ↔ YYYY-MM-DD', () => {
+    expect(formatItalianDate('2026-08-18')).toBe('18/08/2026');
+    expect(parseItalianDate('18/08/2026')).toBe('2026-08-18');
+    expect(parseItalianDate(' 2.7.1990 ')).toBe('1990-07-02');
+    expect(parseItalianDate('16-8-1990')).toBe('1990-08-16');
+    expect(parseItalianDate('30/02/2026')).toBeNull();
+    expect(parseItalianDate('08/18/2026')).toBeNull();
+  });
+});
+
+describe('PersonPicker', () => {
+  it('si sceglie solo dall\'anagrafica: niente risultati = nessuna scelta', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PersonPicker);
+    fixture.componentRef.setInput('kind', 'fantini');
+    fixture.componentRef.setInput('value', { id: 1, nome: 'Andrea Degortes', soprannome: 'Aceto' });
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+
+    input.value = 'Zzz';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    http.expectOne((r) => r.url === '/api/palii/anagrafica/fantini').flush([]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Nessun fantino trovato per «Zzz»');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value()).toEqual({ id: 1, nome: 'Andrea Degortes', soprannome: 'Aceto' });
+    expect(input.value).toBe('Aceto');
+  });
+});
+
+describe('PersonPicker: già scelto', () => {
+  it('il fantino di un\'altra contrada si vede ma non si sceglie', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PersonPicker);
+    fixture.componentRef.setInput('kind', 'fantini');
+    fixture.componentRef.setInput('taken', new Map([[1, 'Onda']]));
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+
+    input.value = 'Ace';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    http
+      .expectOne((r) => r.url === '/api/palii/anagrafica/fantini')
+      .flush([{ id: 1, nome: 'Andrea Degortes', soprannome: 'Aceto', lastYear: 1996 }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('già con Onda');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    (fixture.nativeElement as HTMLElement).querySelector('li')!.dispatchEvent(new Event('mousedown'));
+    expect(fixture.componentInstance.value()).toBeNull();
+  });
+});
+
+describe('PalioEdit', () => {
+  const edit: PalioEditDto = {
+    date: '1990-08-16',
+    straordinario: false,
+    pittore: null,
+    revision: 3,
+    prove: [],
+    contrade: [
+      {
+        contradaId: 12,
+        vincitrice: true,
+        nonPartecipa: false,
+        canape: 4,
+        ordine: 2,
+        estratta: false,
+        estrattaDaId: null,
+        ordineAssegnazione: null,
+        orecchio: null,
+        coscia: null,
+        cavallo: { id: 1, nome: 'Uberta' },
+        proprietarioCavallo: null,
+        cavalloPresoDa: null,
+        fantino: { id: 2, nome: 'Andrea Degortes', soprannome: 'Aceto' },
+        ordineArrivo: 1,
+        giroCaduta: null,
+        capitano: null,
+        priore: null,
+        barbaresco: null,
+        mangini: [],
+      },
+    ],
+  };
+
+  async function setup() {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(PalioEdit);
+    fixture.componentRef.setInput('id', '7');
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    await flush();
+    http.expectOne('/api/palii/filtri').flush({ contrade: [{ id: 12, name: 'Onda' }, { id: 16, name: 'Torre' }], yearMin: 1633, yearMax: 2025 });
+    http.expectOne('/api/palii/7/modifica').flush(structuredClone(edit));
+    await flush();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, http, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('mostra la scheda e salva tutto con la versione letta', async () => {
+    const { fixture, http, el } = await setup();
+    expect(el.textContent).toContain('Onda');
+    expect((el.querySelector('app-date-input input') as HTMLInputElement).value).toBe('16/08/1990');
+
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await flush();
+    const put = http.expectOne({ method: 'PUT', url: '/api/palii/7/modifica' });
+    expect(put.request.body.revision).toBe(3);
+    expect(put.request.body.contrade[0].fantino).toEqual({ id: 2, nome: 'Andrea Degortes', soprannome: 'Aceto' });
+    put.flush(edit);
+    fixture.detectChanges();
+  });
+
+  it('errori del server con il nome della contrada', async () => {
+    const { fixture, http, el } = await setup();
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await flush();
+    http
+      .expectOne({ method: 'PUT', url: '/api/palii/7/modifica' })
+      .flush({ message: 'Dati non validi', errors: { 'contrade.0.canape': 'Numero tra 1 e 10' } }, { status: 400, statusText: 'Bad Request' });
+    await flush();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Onda · canape: Numero tra 1 e 10');
+  });
+
+  it('aggiungere una contrada', async () => {
+    const { fixture, el } = await setup();
+    const add = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Aggiungi contrada'))!;
+    add.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Torre');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Aggiungi contrada'))).toBe(false);
   });
 });
