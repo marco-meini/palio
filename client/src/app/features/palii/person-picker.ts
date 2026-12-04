@@ -1,7 +1,22 @@
 import { Component, computed, inject, input, model, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
-import { PaliiApi, type PersonKind, type PersonOptionDto, type PersonRefDto } from '../../core/api/palii-api';
+import { PaliiApi, type DirigenzaKind, type PersonKind, type PersonOptionDto, type PersonRefDto } from '../../core/api/palii-api';
+
+/** Come si chiama, al singolare, chi si sceglie. */
+const SINGOLARE: Record<PersonKind, string> = {
+  fantini: 'fantino',
+  cavalli: 'cavallo',
+  capitani: 'capitano',
+  priori: 'priore',
+  barbareschi: 'barbaresco',
+  mangini: 'mangino',
+};
+
+/** Le dirigenze si possono aggiungere dal selettore; fantini e cavalli hanno le loro pagine. */
+function isDirigenza(kind: PersonKind): kind is DirigenzaKind {
+  return kind !== 'fantini' && kind !== 'cavalli';
+}
 
 /** Come si mostra un fantino (soprannome, se c'è) o un cavallo. */
 export function personLabel(person: PersonRefDto | null): string {
@@ -10,8 +25,9 @@ export function personLabel(person: PersonRefDto | null): string {
 }
 
 /**
- * Scelta di un fantino o di un cavallo dall'anagrafica, con la ricerca mentre si scrive. Si sceglie
- * solo dall'elenco: il testo scritto e non scelto non vale (all'uscita torna il nome di prima).
+ * Scelta di un fantino, cavallo o dirigente dall'anagrafica, con la ricerca mentre si scrive. Si
+ * sceglie solo dall'elenco: il testo scritto e non scelto non vale (all'uscita torna il nome di
+ * prima). Per capitani, priori, barbareschi e mangini l'elenco offre anche di aggiungere chi non c'è.
  */
 @Component({
   selector: 'app-person-picker',
@@ -31,7 +47,7 @@ export function personLabel(person: PersonRefDto | null): string {
         (blur)="onBlur()"
         (keydown)="onKey($event)"
       />
-      @if (open() && (options().length > 0 || notFound())) {
+      @if (open() && (options().length > 0 || notFound() || canAdd())) {
         <ul
           class="absolute z-20 mt-1 max-h-64 w-full min-w-56 overflow-auto rounded-lg border border-stone-200 bg-white py-1 text-sm shadow-lg"
           role="listbox"
@@ -60,10 +76,22 @@ export function personLabel(person: PersonRefDto | null): string {
               }
             </li>
           }
-          @if (notFound()) {
-            <li class="px-3 py-1.5 text-stone-500">
-              Nessun {{ kind() === 'fantini' ? 'fantino' : 'cavallo' }} trovato per «{{ text().trim() }}»
+          @if (notFound() && !canAdd()) {
+            <li class="px-3 py-1.5 text-stone-500">Nessun {{ singolare() }} trovato per «{{ text().trim() }}»</li>
+          }
+          @if (canAdd()) {
+            <li
+              role="option"
+              [attr.aria-selected]="active() === options().length"
+              class="cursor-pointer border-t border-stone-100 px-3 py-1.5 text-amber-800"
+              [class.bg-amber-50]="active() === options().length"
+              (mousedown)="$event.preventDefault(); add()"
+            >
+              {{ adding() ? 'Aggiungo…' : 'Aggiungi «' + text().trim() + '» come nuovo ' + singolare() }}
             </li>
+          }
+          @if (addError()) {
+            <li class="px-3 py-1.5 text-red-700">{{ addError() }}</li>
           }
         </ul>
       }
@@ -80,6 +108,12 @@ export class PersonPicker {
   readonly value = model<PersonRefDto | null>(null);
   /** Già scelti per altre contrade (id → contrada): si vedono ma non si possono scegliere. */
   readonly taken = input<ReadonlyMap<number, string>>(new Map());
+  /** Per aggiungere a un elenco (mangini): dopo la scelta la casella si svuota. */
+  readonly clearOnPick = input(false);
+
+  protected readonly singolare = computed(() => SINGOLARE[this.kind()]);
+  protected readonly adding = signal(false);
+  protected readonly addError = signal<string | null>(null);
 
   /** Testo nella casella: il nome scelto, o quello che si sta scrivendo. */
   protected readonly draft = signal<string | null>(null);
@@ -108,6 +142,12 @@ export class PersonPicker {
     const q = this.draft()?.trim() ?? '';
     return q.length >= 2 && this.results().q === q && this.options().length === 0;
   });
+  /** Dirigenza cercata e non trovata con lo stesso nome: si può aggiungere. */
+  protected readonly canAdd = computed(() => {
+    const q = this.draft()?.trim().replace(/\s+/g, ' ') ?? '';
+    if (!isDirigenza(this.kind()) || q.length < 2 || this.results().q !== this.draft()?.trim()) return false;
+    return !this.options().some((o) => o.nome.toLocaleLowerCase('it') === q.toLocaleLowerCase('it'));
+  });
 
   protected onInput(value: string): void {
     this.draft.set(value);
@@ -122,7 +162,26 @@ export class PersonPicker {
         ? { id: option.id, nome: option.nome, soprannome: option.soprannome }
         : { id: option.id, nome: option.nome },
     );
+    if (this.clearOnPick()) this.value.set(null);
     this.close();
+  }
+
+  protected add(): void {
+    const kind = this.kind();
+    const nome = this.draft()?.trim().replace(/\s+/g, ' ') ?? '';
+    if (!isDirigenza(kind) || !nome || this.adding()) return;
+    this.adding.set(true);
+    this.addError.set(null);
+    this.api.addDirigente(kind, nome).subscribe({
+      next: (option) => {
+        this.adding.set(false);
+        this.pick(option);
+      },
+      error: () => {
+        this.adding.set(false);
+        this.addError.set(`Non sono riuscito ad aggiungere il ${this.singolare()}: riprova.`);
+      },
+    });
   }
 
   protected onBlur(): void {
@@ -133,7 +192,7 @@ export class PersonPicker {
 
   protected onKey(event: KeyboardEvent): void {
     if (!this.open()) return;
-    const count = this.options().length;
+    const count = this.options().length + (this.canAdd() ? 1 : 0);
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       this.active.update((i) => Math.max(Math.min(i + 1, count - 1), 0));
@@ -144,6 +203,7 @@ export class PersonPicker {
       event.preventDefault();
       const option = this.options()[this.active()];
       if (option) this.pick(option);
+      else if (this.canAdd() && this.active() === this.options().length) this.add();
     } else if (event.key === 'Escape') {
       this.close();
     }
@@ -152,5 +212,6 @@ export class PersonPicker {
   private close(): void {
     this.draft.set(null);
     this.open.set(false);
+    this.addError.set(null);
   }
 }

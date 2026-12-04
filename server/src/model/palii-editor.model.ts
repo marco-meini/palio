@@ -31,10 +31,13 @@ export interface PartecipazioneEditRow {
   fantino_soprannome: string | null;
   ordine_arrivo: number | null;
   giro_caduta: number | null;
+  capitano_id: number | null;
   capitano: string | null;
+  priore_id: number | null;
   priore: string | null;
+  barbaresco_id: number | null;
   barbaresco: string | null;
-  mangini: string[];
+  mangini: { id: number; nome: string }[];
 }
 
 export interface ProvaEditRow {
@@ -96,7 +99,22 @@ export interface ProvaWrite {
 /** Tabelle delle dirigenze (una persona per nome). */
 export type DirigenzaTable = 'capitani' | 'priori' | 'barbareschi' | 'mangini';
 
-const DIRIGENZE: readonly DirigenzaTable[] = ['capitani', 'priori', 'barbareschi', 'mangini'];
+export const DIRIGENZE: readonly DirigenzaTable[] = ['capitani', 'priori', 'barbareschi', 'mangini'];
+
+/** Ultimo anno in cui la persona ha avuto quel ruolo (per ordinare la ricerca). */
+const DIRIGENZA_YEARS: Record<DirigenzaTable, string> = {
+  capitani: `SELECT extract(year FROM max(p.data_palio))::int
+               FROM palio_partecipazioni pp JOIN palii p ON p.id = pp.palio_id WHERE pp.capitano_id = d.id`,
+  priori: `SELECT extract(year FROM max(p.data_palio))::int
+             FROM palio_partecipazioni pp JOIN palii p ON p.id = pp.palio_id WHERE pp.priore_id = d.id`,
+  barbareschi: `SELECT extract(year FROM max(p.data_palio))::int
+                  FROM palio_partecipazioni pp JOIN palii p ON p.id = pp.palio_id WHERE pp.barbaresco_id = d.id`,
+  mangini: `SELECT extract(year FROM max(p.data_palio))::int
+              FROM palio_partecipazione_mangini ppm
+              JOIN palio_partecipazioni pp ON pp.id = ppm.partecipazione_id
+              JOIN palii p ON p.id = pp.palio_id
+             WHERE ppm.mangini_id = d.id`,
+};
 
 /** Lettura e scrittura dei dati di un Palio per la modifica (`palii.edit`). */
 export class ModelPalioEditor {
@@ -121,12 +139,13 @@ export class ModelPalioEditor {
               pp.cavallo_id, ca.nome AS cavallo, pp.proprietario_cavallo, pp.cavallo_preso_da,
               pp.fantino_id, f.nome AS fantino_nome, f.soprannome AS fantino_soprannome,
               pp.ordine_arrivo, pp.giro_caduta,
-              cap.nome AS capitano, pri.nome AS priore, bar.nome AS barbaresco,
-              ARRAY(SELECT m.nome
-                      FROM palio_partecipazione_mangini ppm
-                      JOIN mangini m ON m.id = ppm.mangini_id
-                     WHERE ppm.partecipazione_id = pp.id
-                     ORDER BY ppm.ordine NULLS LAST, m.nome) AS mangini
+              pp.capitano_id, cap.nome AS capitano, pp.priore_id, pri.nome AS priore,
+              pp.barbaresco_id, bar.nome AS barbaresco,
+              COALESCE((SELECT json_agg(json_build_object('id', m.id, 'nome', m.nome)
+                                        ORDER BY ppm.ordine NULLS LAST, m.nome)
+                          FROM palio_partecipazione_mangini ppm
+                          JOIN mangini m ON m.id = ppm.mangini_id
+                         WHERE ppm.partecipazione_id = pp.id), '[]'::json) AS mangini
          FROM palio_partecipazioni pp
          JOIN contrade c ON c.id = pp.contrada_id
          LEFT JOIN cavalli ca ON ca.id = pp.cavallo_id
@@ -186,12 +205,29 @@ export class ModelPalioEditor {
     );
   }
 
-  /** Nomi dei fantini o cavalli con questi id (quelli che non esistono mancano). */
+  /** Dirigenti (capitani, priori, barbareschi, mangini) per nome, i più recenti prima. */
+  async searchDirigenti(table: DirigenzaTable, q: string, limit: number): Promise<PersonOptionRow[]> {
+    const years = DIRIGENZA_YEARS[table];
+    if (!years) throw new Error(`Tabella non ammessa: ${table}`);
+    return this.db.query<PersonOptionRow>(
+      `SELECT d.id, d.nome, NULL AS soprannome, (${years}) AS last_year
+         FROM ${table} d
+        WHERE d.nome ILIKE $1
+        ORDER BY last_year DESC NULLS LAST, d.nome
+        LIMIT $2`,
+      [`%${escapeLike(q)}%`, limit],
+    );
+  }
+
+  /** Nomi delle persone di un'anagrafica con questi id (quelle che non esistono mancano). */
   async names(
-    table: 'fantini' | 'cavalli',
+    table: 'fantini' | 'cavalli' | DirigenzaTable,
     ids: number[],
   ): Promise<Map<number, { nome: string; soprannome: string | null }>> {
     if (ids.length === 0) return new Map();
+    if (table !== 'fantini' && table !== 'cavalli' && !DIRIGENZE.includes(table)) {
+      throw new Error(`Tabella non ammessa: ${table}`);
+    }
     const soprannome = table === 'fantini' ? 'soprannome' : 'NULL::text AS soprannome';
     const rows = await this.db.query<{ id: number; nome: string; soprannome: string | null }>(
       `SELECT id, nome, ${soprannome} FROM ${table} WHERE id = ANY($1::bigint[])`,

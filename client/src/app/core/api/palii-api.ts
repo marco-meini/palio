@@ -98,10 +98,10 @@ export interface PartecipazioneEditDto {
   fantino: PersonRefDto | null;
   ordineArrivo: number | null;
   giroCaduta: number | null;
-  capitano: string | null;
-  priore: string | null;
-  barbaresco: string | null;
-  mangini: string[];
+  capitano: PersonRefDto | null;
+  priore: PersonRefDto | null;
+  barbaresco: PersonRefDto | null;
+  mangini: PersonRefDto[];
 }
 
 export interface ProvaEditEntryDto {
@@ -146,7 +146,8 @@ export interface PersonOptionDto {
   lastYear: number | null;
 }
 
-export type PersonKind = 'fantini' | 'cavalli';
+export type DirigenzaKind = 'capitani' | 'priori' | 'barbareschi' | 'mangini';
+export type PersonKind = 'fantini' | 'cavalli' | DirigenzaKind;
 
 /** 1–4 Prima…Quarta, 5 Prova generale, 6 Provaccia (come il server). */
 export const PROVE = ['Prima prova', 'Seconda prova', 'Terza prova', 'Quarta prova', 'Prova generale', 'Provaccia'];
@@ -193,9 +194,14 @@ export class PaliiApi {
     return firstValueFrom(this.http.put<PalioEditDto>(`/api/palii/${id}/modifica`, palio));
   }
 
-  /** Fantini o cavalli in anagrafica (almeno 2 caratteri). */
+  /** Fantini, cavalli o dirigenti in anagrafica (almeno 2 caratteri). */
   search(kind: PersonKind, q: string): Observable<PersonOptionDto[]> {
     return this.http.get<PersonOptionDto[]>(`/api/palii/anagrafica/${kind}`, { params: { q } });
+  }
+
+  /** Aggiunge un capitano, priore, barbaresco o mangino all'anagrafica (o riusa chi ha quel nome). */
+  addDirigente(kind: DirigenzaKind, nome: string): Observable<PersonOptionDto> {
+    return this.http.post<PersonOptionDto>(`/api/palii/anagrafica/${kind}`, { nome });
   }
 }
 

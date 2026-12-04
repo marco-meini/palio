@@ -265,6 +265,51 @@ describe('PersonPicker: già scelto', () => {
   });
 });
 
+describe('PersonPicker: dirigenze', () => {
+  it('capitano non trovato: si aggiunge all\'anagrafica e resta scelto', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(PersonPicker);
+    fixture.componentRef.setInput('kind', 'capitani');
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+
+    input.value = 'Mario  Rossi';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    http.expectOne((r) => r.url === '/api/palii/anagrafica/capitani').flush([]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Aggiungi «Mario  Rossi» come nuovo capitano');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/palii/anagrafica/capitani');
+    expect(req.request.body).toEqual({ nome: 'Mario Rossi' });
+    req.flush({ id: 12, nome: 'Mario Rossi', soprannome: null, lastYear: null });
+    expect(fixture.componentInstance.value()).toEqual({ id: 12, nome: 'Mario Rossi' });
+  });
+
+  it('chi c\'è già con lo stesso nome non si riaggiunge; i fantini non si aggiungono da qui', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    for (const [kind, nome] of [['mangini', 'Gigi'], ['fantini', 'Zzz']] as const) {
+      const fixture = TestBed.createComponent(PersonPicker);
+      fixture.componentRef.setInput('kind', kind);
+      fixture.detectChanges();
+      const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+      input.value = nome;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      http
+        .expectOne((r) => r.url === `/api/palii/anagrafica/${kind}`)
+        .flush(kind === 'mangini' ? [{ id: 3, nome: 'gigi', soprannome: null, lastYear: 2024 }] : []);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Aggiungi');
+    }
+  });
+});
+
 describe('PalioEdit', () => {
   const edit: PalioEditDto = {
     date: '1990-08-16',

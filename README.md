@@ -202,7 +202,8 @@ Route di autenticazione e utenti:
 | GET/DELETE | `/api/chats[/:id]` | `chat.use` | Chat salvate dell'utente: elenco, conversazione, eliminazione |
 | GET | `/api/palii?annoDa&annoA&vincitrice&tipo&q&pagina`, `/api/palii/filtri`, `/api/palii/:id` | `palii.view` | Archivio dei Palii: elenco filtrato (50 per pagina), valori per i filtri, scheda completa (corsa, estrazione e tratta, dirigenze, prove) |
 | GET | `/api/palii/:id/storico` | `palii.view` | Modifiche fatte a mano: chi, quando, campi prima/dopo |
-| GET/PUT | `/api/palii/:id/modifica`, `/api/palii/anagrafica/fantini\|cavalli?q=` | `palii.edit` | Scheda da modificare e salvataggio (409 se nel frattempo un altro ha salvato); ricerca di fantini e cavalli in anagrafica |
+| GET/PUT | `/api/palii/:id/modifica`, `/api/palii/anagrafica/:anagrafica?q=` | `palii.edit` | Scheda da modificare e salvataggio (409 se nel frattempo un altro ha salvato); ricerca in anagrafica di fantini, cavalli, capitani, priori, barbareschi e mangini |
+| POST | `/api/palii/anagrafica/capitani\|priori\|barbareschi\|mangini` | `palii.edit` | Aggiunge un dirigente all'anagrafica dal selettore (`{ nome }`; chi ha già quel nome si riusa) |
 | GET | `/api/fantini?q&pagina`, `/api/fantini/:id`, `/api/fantini/:id/storico` | `palii.view` | Fantini: elenco (50 per pagina), scheda con i Palii corsi, storico delle correzioni |
 | POST/PUT | `/api/fantini`, `/api/fantini/:id` | `palii.edit` | Nuovo fantino e correzione di nome e soprannome (409 per un doppione o se nel frattempo un altro ha salvato) |
 | GET | `/api/cavalli?q&pagina`, `/api/cavalli/:id`, `/api/cavalli/:id/storico` | `palii.view` | Cavalli: elenco (50 per pagina), scheda con i Palii corsi (fantino, proprietario), storico delle correzioni |

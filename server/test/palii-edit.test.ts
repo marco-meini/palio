@@ -4,6 +4,7 @@ import { HttpError } from '../src/lib/http-error.js';
 import type { PalioEditDto, PartecipazioneEditDto } from '../src/lib/palii/palii-dto.js';
 import { diff, flatten, PaliiEditService } from '../src/lib/palii/palii-edit-service.js';
 import { parsePalioEdit } from '../src/lib/palii/palii-edit-validation.js';
+import { parseNome } from '../src/controllers/palii.controller.js';
 import { findManuallyEditedPalio } from '../src/lib/palio-same-date.js';
 import type {
   ModelPalioEditor,
@@ -61,7 +62,12 @@ describe('Modifica Palio: validazione', () => {
       ...palio(),
       pittore: '  Un   pittore ',
       contrade: [
-        { ...partecipazione(), canape: '4', capitano: ' Mario  Rossi ', mangini: ['A', ' A ', 'B', ''] },
+        {
+          ...partecipazione(),
+          canape: '4',
+          capitano: { id: 8, nome: 'Mario Rossi' },
+          mangini: [{ id: 1, nome: 'A' }, { id: 1, nome: 'A' }, { id: 2, nome: 'B' }],
+        },
         {
           ...partecipazione({ contradaId: TORRE }),
           nonPartecipa: true,
@@ -72,8 +78,11 @@ describe('Modifica Palio: validazione', () => {
     });
     assert.equal(dto.pittore, 'Un pittore');
     assert.equal(dto.contrade[0]?.canape, 4);
-    assert.equal(dto.contrade[0]?.capitano, 'Mario Rossi');
-    assert.deepEqual(dto.contrade[0]?.mangini, ['A', 'B']);
+    assert.deepEqual(dto.contrade[0]?.capitano, { id: 8, nome: '' });
+    assert.deepEqual(
+      dto.contrade[0]?.mangini.map((m) => m.id),
+      [1, 2],
+    );
     assert.equal(dto.contrade[1]?.canape, null);
     assert.equal(dto.contrade[1]?.fantino, null);
   });
@@ -189,8 +198,11 @@ function fakeModel(initial: { revision?: number; rows?: Partial<PartecipazioneEd
     fantino_soprannome: null,
     ordine_arrivo: null,
     giro_caduta: null,
+    capitano_id: null,
     capitano: null,
+    priore_id: null,
     priore: null,
+    barbaresco_id: null,
     barbaresco: null,
     mangini: [],
     ...over,
@@ -203,8 +215,12 @@ function fakeModel(initial: { revision?: number; rows?: Partial<PartecipazioneEd
     partecipazioni: async () => (initial.rows ?? []).map(row),
     prove: async () => [],
     contrade: async () => CONTRADE,
-    names: async (_table: string, ids: number[]) =>
-      new Map(ids.filter((id) => id < 50).map((id) => [id, { nome: `Fantino ${id}`, soprannome: null }])),
+    names: async (table: string, ids: number[]) =>
+      new Map(
+        ids
+          .filter((id) => id < 50)
+          .map((id) => [id, { nome: `${table === 'fantini' ? 'Fantino' : 'Persona'} ${id}`, soprannome: null }]),
+      ),
     dirigente: async () => nextId++,
     updatePalio: async (...args: unknown[]) => void writes.palio.push(args),
     replaceRows: async (_id: number, contrade: PartecipazioneWrite[], prove: ProvaWrite[]) =>
@@ -246,14 +262,17 @@ describe('Modifica Palio: salvataggio', () => {
     const { changes, dto } = await service.save(
       7,
       palio({
-        contrade: [partecipazione({ canape: 3, vincitrice: true, fantino: scelto, mangini: ['A', 'B'] })],
+        contrade: [partecipazione({ canape: 3, vincitrice: true, fantino: scelto, capitano: { id: 6, nome: 'x' }, mangini: [{ id: 1, nome: 'x' }, { id: 2, nome: 'y' }] })],
         prove: [{ numero: 1, entries: [{ contradaId: ONDA, canape: 2, nonPartecipa: false, fantino: scelto }] }],
       }),
       editor,
     );
     assert.equal(writes.rows[0]?.contrade[0]?.fantinoId, 4);
     assert.equal(writes.rows[0]?.prove[0]?.fantinoId, 4);
-    assert.equal(writes.rows[0]?.contrade[0]?.manginiIds.length, 2);
+    assert.deepEqual(writes.rows[0]?.contrade[0]?.manginiIds, [1, 2]);
+    assert.equal(writes.rows[0]?.contrade[0]?.capitanoId, 6);
+    assert.ok(changes.some((c) => c.field === 'Onda · Capitano' && c.after === 'Persona 6'));
+    assert.ok(changes.some((c) => c.field === 'Onda · Mangini' && c.after === 'Persona 1, Persona 2'));
     assert.equal(dto.contrade[0]?.fantino?.nome, 'Fantino 4');
     assert.equal(dto.revision, 42);
     assert.deepEqual(writes.history[0]?.slice(0, 3), [7, 3, 'Marco']);
@@ -269,6 +288,28 @@ describe('Modifica Palio: salvataggio', () => {
       service.save(7, palio({ contrade: [partecipazione({ fantino: { id: 99, nome: 'x' } })] }), editor),
       status(400),
     );
+  });
+
+  it('capitano o mangino scelto che non esiste, o scritto a mano → 400', async () => {
+    const { model } = fakeModel();
+    const service = new PaliiEditService(model);
+    await assert.rejects(
+      service.save(7, palio({ contrade: [partecipazione({ mangini: [{ id: 99, nome: 'x' }] })] }), editor),
+      status(400),
+    );
+    assert.throws(() => parsePalioEdit(palio({ contrade: [partecipazione({ capitano: 'Mario' as never })] })), status(400));
+  });
+
+  it('nuovo dirigente dal selettore', async () => {
+    const { model } = fakeModel();
+    assert.deepEqual(await new PaliiEditService(model).addDirigente('capitani', 'Mario Rossi'), {
+      id: 100,
+      nome: 'Mario Rossi',
+      soprannome: null,
+      lastYear: null,
+    });
+    assert.equal(parseNome({ nome: '  Mario   Rossi ' }), 'Mario Rossi');
+    assert.throws(() => parseNome({ nome: ' ' }), status(400));
   });
 
   it('contrada sconosciuta → 400', async () => {

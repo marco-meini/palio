@@ -98,7 +98,7 @@ export interface PalioDetailDto extends PalioSummaryDto {
 
 /* ---------- Modifica (`palii.edit`) ---------- */
 
-/** Fantino o cavallo nella scheda di modifica: sempre uno dell'anagrafica (`id`). */
+/** Fantino, cavallo o dirigente nella scheda di modifica: sempre uno dell'anagrafica (`id`). */
 export interface PersonRefDto {
   id: number;
   nome: string;
@@ -123,10 +123,10 @@ export interface PartecipazioneEditDto {
   fantino: PersonRefDto | null;
   ordineArrivo: number | null;
   giroCaduta: number | null;
-  capitano: string | null;
-  priore: string | null;
-  barbaresco: string | null;
-  mangini: string[];
+  capitano: PersonRefDto | null;
+  priore: PersonRefDto | null;
+  barbaresco: PersonRefDto | null;
+  mangini: PersonRefDto[];
 }
 
 export interface ProvaEditEntryDto {

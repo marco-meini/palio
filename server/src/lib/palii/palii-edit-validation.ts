@@ -44,11 +44,21 @@ function bool(value: unknown): boolean {
   return value === true;
 }
 
-function person(value: unknown, path: string, withSoprannome: boolean, errors: Errors): PersonRefDto | null {
+/** Chi si sceglie dall'anagrafica, per il messaggio d'errore. */
+const WHO = {
+  fantino: 'un fantino',
+  cavallo: 'un cavallo',
+  capitano: 'un capitano',
+  priore: 'un priore',
+  barbaresco: 'un barbaresco',
+  mangino: 'un mangino',
+} as const;
+
+function person(value: unknown, path: string, who: keyof typeof WHO, errors: Errors): PersonRefDto | null {
   if (value === null || value === undefined) return null;
   const id = obj(value)['id'];
   if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
-    errors[path] = withSoprannome ? 'Scegli un fantino dall’elenco' : 'Scegli un cavallo dall’elenco';
+    errors[path] = `Scegli ${WHO[who]} dall’elenco`;
     return null;
   }
   // il nome lo rimette il server, dall'anagrafica
@@ -65,13 +75,13 @@ function partecipazione(value: unknown, i: number, errors: Errors): Partecipazio
   if (vincitrice && nonPartecipa) errors[p('vincitrice')] = 'Una contrada che non corre non può vincere';
 
   const manginiRaw = raw['mangini'] ?? [];
-  const mangini: string[] = [];
+  const mangini: PersonRefDto[] = [];
   if (!Array.isArray(manginiRaw) || manginiRaw.length > MAX_MANGINI) {
     errors[p('mangini')] = `Al massimo ${MAX_MANGINI} mangini`;
   } else {
     manginiRaw.forEach((m, j) => {
-      const nome = text(m, `${p('mangini')}.${j}`, errors);
-      if (nome && !mangini.includes(nome)) mangini.push(nome);
+      const mangino = person(m, `${p('mangini')}.${j}`, 'mangino', errors);
+      if (mangino && !mangini.some((x) => x.id === mangino.id)) mangini.push(mangino);
     });
   }
 
@@ -80,10 +90,10 @@ function partecipazione(value: unknown, i: number, errors: Errors): Partecipazio
     ordineAssegnazione: int(raw['ordineAssegnazione'], p('ordineAssegnazione'), 1, 10, errors),
     orecchio: int(raw['orecchio'], p('orecchio'), 1, 999, errors),
     coscia: int(raw['coscia'], p('coscia'), 1, 999, errors),
-    cavallo: person(raw['cavallo'], p('cavallo'), false, errors),
+    cavallo: person(raw['cavallo'], p('cavallo'), 'cavallo', errors),
     proprietarioCavallo: text(raw['proprietarioCavallo'], p('proprietarioCavallo'), errors),
     cavalloPresoDa: text(raw['cavalloPresoDa'], p('cavalloPresoDa'), errors),
-    fantino: person(raw['fantino'], p('fantino'), true, errors),
+    fantino: person(raw['fantino'], p('fantino'), 'fantino', errors),
     ordineArrivo: int(raw['ordineArrivo'], p('ordineArrivo'), 1, 10, errors),
     giroCaduta: int(raw['giroCaduta'], p('giroCaduta'), 1, 3, errors),
   };
@@ -100,9 +110,9 @@ function partecipazione(value: unknown, i: number, errors: Errors): Partecipazio
     estratta: bool(raw['estratta']),
     estrattaDaId: int(raw['estrattaDaId'], p('estrattaDaId'), 1, 99, errors),
     ...(cleared as typeof race),
-    capitano: text(raw['capitano'], p('capitano'), errors),
-    priore: text(raw['priore'], p('priore'), errors),
-    barbaresco: text(raw['barbaresco'], p('barbaresco'), errors),
+    capitano: person(raw['capitano'], p('capitano'), 'capitano', errors),
+    priore: person(raw['priore'], p('priore'), 'priore', errors),
+    barbaresco: person(raw['barbaresco'], p('barbaresco'), 'barbaresco', errors),
     mangini,
   };
 }
@@ -117,7 +127,7 @@ function prova(value: unknown, i: number, errors: Errors): ProvaEditDto {
     const p = (field: string) => `prove.${i}.entries.${j}.${field}`;
     const nonPartecipa = bool(r['nonPartecipa']);
     const canape = int(r['canape'], p('canape'), 1, 10, errors);
-    const fantino = person(r['fantino'], p('fantino'), true, errors);
+    const fantino = person(r['fantino'], p('fantino'), 'fantino', errors);
     return {
       contradaId: int(r['contradaId'], p('contradaId'), 1, 99, errors) ?? 0,
       nonPartecipa,

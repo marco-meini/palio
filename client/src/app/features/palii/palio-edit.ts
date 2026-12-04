@@ -259,23 +259,40 @@ function emptyPartecipazione(contradaId: number): PartecipazioneEditDto {
                 <thead class="border-b border-stone-200 bg-stone-50">
                   <tr>
                     <th [class]="th">Contrada</th><th [class]="th">Capitano</th><th [class]="th">Priore</th>
-                    <th [class]="th">Barbaresco</th><th [class]="th">Mangini (separati da virgola)</th>
+                    <th [class]="th">Barbaresco</th><th [class]="th">Mangini</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-stone-100">
                   @for (c of d.contrade; track c.contradaId; let i = $index) {
                     <tr>
                       <td [class]="td + ' pt-3 text-sm font-medium text-stone-900'">{{ contradaName(c.contradaId) }}</td>
-                      <td [class]="td"><input [name]="'capitano' + i" [(ngModel)]="c.capitano" [class]="input" /></td>
-                      <td [class]="td"><input [name]="'priore' + i" [(ngModel)]="c.priore" [class]="input" /></td>
-                      <td [class]="td"><input [name]="'barbaresco' + i" [(ngModel)]="c.barbaresco" [class]="input" /></td>
+                      <td [class]="td"><app-person-picker kind="capitani" [field]="input" [(value)]="c.capitano" [label]="'Capitano ' + contradaName(c.contradaId)" /></td>
+                      <td [class]="td"><app-person-picker kind="priori" [field]="input" [(value)]="c.priore" [label]="'Priore ' + contradaName(c.contradaId)" /></td>
+                      <td [class]="td"><app-person-picker kind="barbareschi" [field]="input" [(value)]="c.barbaresco" [label]="'Barbaresco ' + contradaName(c.contradaId)" /></td>
                       <td [class]="td + ' min-w-64'">
-                        <input
-                          [name]="'mangini' + i"
-                          [ngModel]="c.mangini.join(', ')"
-                          (ngModelChange)="c.mangini = splitNames($event)"
-                          [ngModelOptions]="{ updateOn: 'blur' }"
-                          [class]="input"
+                        @if (c.mangini.length > 0) {
+                          <ul class="mb-1.5 flex flex-wrap gap-1.5">
+                            @for (m of c.mangini; track m.id) {
+                              <li class="flex items-center gap-1 rounded-full bg-stone-100 py-0.5 pr-1 pl-2.5 text-sm text-stone-800">
+                                {{ m.nome }}
+                                <button
+                                  type="button"
+                                  class="rounded-full px-1 text-stone-500 hover:bg-stone-200 hover:text-stone-900"
+                                  [attr.aria-label]="'Togli ' + m.nome"
+                                  (click)="removeMangino(c, m.id)"
+                                >×</button>
+                              </li>
+                            }
+                          </ul>
+                        }
+                        <app-person-picker
+                          kind="mangini"
+                          [field]="input"
+                          [clearOnPick]="true"
+                          [taken]="manginiTaken(c)"
+                          placeholder="Aggiungi un mangino"
+                          [label]="'Mangini ' + contradaName(c.contradaId)"
+                          (valueChange)="addMangino(c, $event)"
                         />
                       </td>
                     </tr>
@@ -502,11 +519,20 @@ export class PalioEdit implements OnInit {
     return this.fieldErrors()[path];
   }
 
-  protected splitNames(value: string): string[] {
-    return value
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+  protected addMangino(c: PartecipazioneEditDto, mangino: PersonRefDto | null): void {
+    if (mangino && !c.mangini.some((m) => m.id === mangino.id)) c.mangini = [...c.mangini, mangino];
+  }
+
+  protected removeMangino(c: PartecipazioneEditDto, id: number): void {
+    c.mangini = c.mangini.filter((m) => m.id !== id);
+  }
+
+  /** Mangini già nella contrada: nell'elenco si vedono ma non si scelgono di nuovo. */
+  protected manginiTaken(c: PartecipazioneEditDto): Map<number, string> {
+    return this.takenBy(
+      `mangini:${c.contradaId}`,
+      c.mangini.map((m) => ({ contradaId: c.contradaId, person: m })),
+    );
   }
 
   protected setRuns(c: PartecipazioneEditDto, runs: boolean): void {

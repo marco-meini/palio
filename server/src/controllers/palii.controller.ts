@@ -5,12 +5,12 @@ import { currentUser } from '../lib/auth/auth-guard.js';
 import { createDb } from '../lib/db.js';
 import { badRequest } from '../lib/http-error.js';
 import type { PalioFilters, PalioKind } from '../lib/palii/palii-dto.js';
-import { PaliiEditService } from '../lib/palii/palii-edit-service.js';
+import { ANAGRAFICHE, type AnagraficaKind, PaliiEditService } from '../lib/palii/palii-edit-service.js';
 import { parsePalioEdit } from '../lib/palii/palii-edit-validation.js';
 import { PaliiService } from '../lib/palii/palii-service.js';
 import { recomputeContradaCuffia } from '../lib/recompute-contrada-cuffia.js';
 import { ModelPaliiArchive } from '../model/palii-archive.model.js';
-import { ModelPalioEditor } from '../model/palii-editor.model.js';
+import { DIRIGENZE, type DirigenzaTable, ModelPalioEditor } from '../model/palii-editor.model.js';
 
 /** Massima lunghezza del testo cercato. */
 const MAX_QUERY_CHARS = 100;
@@ -19,8 +19,10 @@ const MAX_QUERY_CHARS = 100;
  * Archivio dei Palii. Con `palii.view`: `GET /api/palii` (elenco filtrato, a pagine),
  * `GET /api/palii/filtri` (contrade e anni per i filtri), `GET /api/palii/:id` (scheda),
  * `GET /api/palii/:id/storico` (modifiche fatte a mano). Con `palii.edit`:
- * `GET|PUT /api/palii/:id/modifica` (scheda da modificare) e
- * `GET /api/palii/anagrafica/fantini|cavalli?q=` (ricerca per sceglierli).
+ * `GET|PUT /api/palii/:id/modifica` (scheda da modificare),
+ * `GET /api/palii/anagrafica/:anagrafica?q=` (ricerca di fantini, cavalli, capitani, priori,
+ * barbareschi e mangini per sceglierli) e `POST /api/palii/anagrafica/:dirigenza` (`{ nome }`:
+ * aggiunge un capitano, priore, barbaresco o mangino).
  */
 export class PaliiController extends Abstract_Controller {
   private readonly palii: PaliiService;
@@ -38,6 +40,7 @@ export class PaliiController extends Abstract_Controller {
     this.router.get('/palii', view, this.list.bind(this));
     this.router.get('/palii/filtri', view, this.filters.bind(this));
     this.router.get('/palii/anagrafica/:kind', edit, this.search.bind(this));
+    this.router.post('/palii/anagrafica/:kind', edit, this.addDirigente.bind(this));
     this.router.get('/palii/:id', view, this.get.bind(this));
     this.router.get('/palii/:id/storico', view, this.history.bind(this));
     this.router.get('/palii/:id/modifica', edit, this.getEdit.bind(this));
@@ -74,8 +77,8 @@ export class PaliiController extends Abstract_Controller {
   }
 
   private async search(req: Request, res: Response): Promise<void> {
-    const kind = req.params['kind'];
-    if (kind !== 'fantini' && kind !== 'cavalli') throw badRequest('Anagrafica non valida');
+    const kind = req.params['kind'] as AnagraficaKind;
+    if (!ANAGRAFICHE.includes(kind)) throw badRequest('Anagrafica non valida');
     const q = typeof req.query['q'] === 'string' ? req.query['q'].trim() : '';
     if (q.length < 2) {
       res.send([]);
@@ -83,6 +86,12 @@ export class PaliiController extends Abstract_Controller {
     }
     if (q.length > MAX_QUERY_CHARS) throw badRequest('Testo da cercare troppo lungo');
     res.send(await this.editor.search(kind, q));
+  }
+
+  private async addDirigente(req: Request, res: Response): Promise<void> {
+    const kind = req.params['kind'] as DirigenzaTable;
+    if (!DIRIGENZE.includes(kind)) throw badRequest('Anagrafica non valida');
+    res.status(201).send(await this.editor.addDirigente(kind, parseNome(req.body)));
   }
 }
 
@@ -132,4 +141,13 @@ function positiveInt(value: unknown, message: string): number {
   const n = Number(value);
   if (typeof value !== 'string' || !/^\d{1,9}$/.test(value) || n <= 0) throw badRequest(message);
   return n;
+}
+
+/** Nome di una persona nuova: obbligatorio, spazi compattati, al massimo 200 caratteri. */
+export function parseNome(body: unknown): string {
+  const raw = body && typeof body === 'object' ? (body as Record<string, unknown>)['nome'] : undefined;
+  const nome = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (!nome) throw badRequest('Dati non validi', { nome: 'Il nome è obbligatorio' });
+  if (nome.length > 200) throw badRequest('Dati non validi', { nome: 'Al massimo 200 caratteri' });
+  return nome;
 }

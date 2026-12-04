@@ -1,9 +1,11 @@
-import type {
-  ModelPalioEditor,
-  PartecipazioneEditRow,
-  PartecipazioneWrite,
-  ProvaEditRow,
-  ProvaWrite,
+import {
+  DIRIGENZE,
+  type DirigenzaTable,
+  type ModelPalioEditor,
+  type PartecipazioneEditRow,
+  type PartecipazioneWrite,
+  type ProvaEditRow,
+  type ProvaWrite,
 } from '../../model/palii-editor.model.js';
 import { badRequest, conflict, notFound } from '../http-error.js';
 import type {
@@ -25,6 +27,13 @@ export interface Editor {
 }
 
 type Names = Map<number, { nome: string; soprannome: string | null }>;
+
+/** Anagrafiche da cui si sceglie nella scheda: fantini, cavalli e dirigenze. */
+export type AnagraficaKind = 'fantini' | 'cavalli' | DirigenzaTable;
+export const ANAGRAFICHE: readonly AnagraficaKind[] = ['fantini', 'cavalli', ...DIRIGENZE];
+
+/** Campo della partecipazione per ogni dirigenza. */
+const DIRIGENZA_FIELD = { capitani: 'capitano', priori: 'priore', barbareschi: 'barbaresco' } as const;
 
 /**
  * Modifica dei dati di un Palio (`palii.edit`): scheda da modificare, salvataggio con storico dei
@@ -54,9 +63,15 @@ export class PaliiEditService {
 
       const contrade = new Map((await model.contrade()).map((c) => [c.id, c.name]));
       checkContrade(input, contrade);
-      const fantini = await resolvePeople(model, 'fantini', peopleOf(input, 'fantino'));
-      const cavalli = await resolvePeople(model, 'cavalli', peopleOf(input, 'cavallo'));
-      const after = withNames(input, fantini, cavalli);
+      const names = {
+        fantini: await resolvePeople(model, 'fantini', peopleOf(input, 'fantino')),
+        cavalli: await resolvePeople(model, 'cavalli', peopleOf(input, 'cavallo')),
+        capitani: await resolvePeople(model, 'capitani', dirigentiOf(input, 'capitani')),
+        priori: await resolvePeople(model, 'priori', dirigentiOf(input, 'priori')),
+        barbareschi: await resolvePeople(model, 'barbareschi', dirigentiOf(input, 'barbareschi')),
+        mangini: await resolvePeople(model, 'mangini', dirigentiOf(input, 'mangini')),
+      };
+      const after = withNames(input, names);
 
       const changes = diff(flatten(before, contrade), flatten(after, contrade));
       if (changes.length === 0) return { dto: before, changes, recompute: false };
@@ -68,10 +83,10 @@ export class PaliiEditService {
           ...c,
           cavalloId: c.cavallo?.id ?? null,
           fantinoId: c.fantino?.id ?? null,
-          capitanoId: c.capitano ? await model.dirigente('capitani', c.capitano) : null,
-          prioreId: c.priore ? await model.dirigente('priori', c.priore) : null,
-          barbarescoId: c.barbaresco ? await model.dirigente('barbareschi', c.barbaresco) : null,
-          manginiIds: await Promise.all(c.mangini.map((m) => model.dirigente('mangini', m))),
+          capitanoId: c.capitano?.id ?? null,
+          prioreId: c.priore?.id ?? null,
+          barbarescoId: c.barbaresco?.id ?? null,
+          manginiIds: c.mangini.map((m) => m.id),
         });
       }
       const prove: ProvaWrite[] = [];
@@ -111,12 +126,23 @@ export class PaliiEditService {
     }));
   }
 
-  async search(kind: 'fantini' | 'cavalli', q: string): Promise<PersonOptionDto[]> {
+  async search(kind: AnagraficaKind, q: string): Promise<PersonOptionDto[]> {
     const rows =
       kind === 'fantini'
         ? await this.model.searchFantini(q, SEARCH_LIMIT)
-        : await this.model.searchCavalli(q, SEARCH_LIMIT);
+        : kind === 'cavalli'
+          ? await this.model.searchCavalli(q, SEARCH_LIMIT)
+          : await this.model.searchDirigenti(kind, q, SEARCH_LIMIT);
     return rows.map((r) => ({ id: r.id, nome: r.nome, soprannome: r.soprannome, lastYear: r.last_year }));
+  }
+
+  /**
+   * Aggiunge un capitano, priore, barbaresco o mangino all'anagrafica (dal selettore, quando la
+   * ricerca non lo trova); se c'è già con quel nome si riusa. Fantini e cavalli hanno le loro pagine.
+   */
+  async addDirigente(kind: DirigenzaTable, nome: string): Promise<PersonOptionDto> {
+    const id = await this.model.dirigente(kind, nome);
+    return { id, nome, soprannome: null, lastYear: null };
   }
 }
 
@@ -159,10 +185,10 @@ function toEdit(r: PartecipazioneEditRow): PartecipazioneEditDto {
     fantino: ref(r.fantino_id, r.fantino_nome, r.fantino_soprannome),
     ordineArrivo: r.ordine_arrivo,
     giroCaduta: r.giro_caduta,
-    capitano: r.capitano,
-    priore: r.priore,
-    barbaresco: r.barbaresco,
-    mangini: r.mangini ?? [],
+    capitano: ref(r.capitano_id, r.capitano),
+    priore: ref(r.priore_id, r.priore),
+    barbaresco: ref(r.barbaresco_id, r.barbaresco),
+    mangini: (r.mangini ?? []).map((m) => ({ id: m.id, nome: m.nome })),
   };
 }
 
@@ -205,33 +231,49 @@ function peopleOf(input: PalioEditDto, kind: 'fantino' | 'cavallo'): PersonRefDt
   return people.filter((p): p is PersonRefDto => p !== null);
 }
 
-/** Fantini o cavalli della scheda: devono esistere in anagrafica (non se ne creano dalla modifica). */
-async function resolvePeople(model: ModelPalioEditor, table: 'fantini' | 'cavalli', people: PersonRefDto[]) {
+function dirigentiOf(input: PalioEditDto, table: DirigenzaTable): PersonRefDto[] {
+  if (table === 'mangini') return input.contrade.flatMap((c) => c.mangini);
+  return input.contrade.map((c) => c[DIRIGENZA_FIELD[table]]).filter((p): p is PersonRefDto => p !== null);
+}
+
+const NOT_FOUND: Record<AnagraficaKind, string> = {
+  fantini: 'Fantino non trovato',
+  cavalli: 'Cavallo non trovato',
+  capitani: 'Capitano non trovato',
+  priori: 'Priore non trovato',
+  barbareschi: 'Barbaresco non trovato',
+  mangini: 'Mangino non trovato',
+};
+
+/** Le persone della scheda devono esistere in anagrafica. */
+async function resolvePeople(model: ModelPalioEditor, table: AnagraficaKind, people: PersonRefDto[]) {
   const ids = [...new Set(people.map((p) => p.id))];
   const names = await model.names(table, ids);
-  if (ids.some((id) => !names.has(id))) {
-    throw badRequest(table === 'fantini' ? 'Fantino non trovato' : 'Cavallo non trovato');
-  }
+  if (ids.some((id) => !names.has(id))) throw badRequest(NOT_FOUND[table]);
   return names;
 }
 
 /** La scheda con i nomi presi dall'anagrafica (il client potrebbe mandarne di vecchi). */
-function withNames(input: PalioEditDto, fantini: Names, cavalli: Names): PalioEditDto {
-  const fix = (p: PersonRefDto | null, names: Names, soprannome: boolean): PersonRefDto | null => {
+function withNames(input: PalioEditDto, names: Record<AnagraficaKind, Names>): PalioEditDto {
+  const fix = (p: PersonRefDto | null, table: AnagraficaKind): PersonRefDto | null => {
     if (!p) return null;
-    const n = names.get(p.id)!;
-    return soprannome ? { id: p.id, nome: n.nome, soprannome: n.soprannome } : { id: p.id, nome: n.nome };
+    const n = names[table].get(p.id)!;
+    return table === 'fantini' ? { id: p.id, nome: n.nome, soprannome: n.soprannome } : { id: p.id, nome: n.nome };
   };
   return {
     ...input,
     contrade: input.contrade.map((c) => ({
       ...c,
-      fantino: fix(c.fantino, fantini, true),
-      cavallo: fix(c.cavallo, cavalli, false),
+      fantino: fix(c.fantino, 'fantini'),
+      cavallo: fix(c.cavallo, 'cavalli'),
+      capitano: fix(c.capitano, 'capitani'),
+      priore: fix(c.priore, 'priori'),
+      barbaresco: fix(c.barbaresco, 'barbareschi'),
+      mangini: c.mangini.map((m) => fix(m, 'mangini')!),
     })),
     prove: input.prove.map((p) => ({
       ...p,
-      entries: p.entries.map((e) => ({ ...e, fantino: fix(e.fantino, fantini, true) })),
+      entries: p.entries.map((e) => ({ ...e, fantino: fix(e.fantino, 'fantini') })),
     })),
   };
 }
@@ -246,7 +288,7 @@ const yes = (value: boolean) => (value ? 'sì' : null);
 const num = (value: number | null) => (value === null ? null : String(value));
 const canape = (value: number | null) => (value === 10 ? 'Rincorsa' : num(value));
 const fantino = (p: PersonRefDto | null) => (p ? p.soprannome || p.nome : null);
-const cavallo = (p: PersonRefDto | null) => (p ? p.nome : null);
+const nomeOf = (p: PersonRefDto | null) => (p ? p.nome : null);
 
 /** La scheda come elenco di campi leggibili («Onda · Fantino» → «Aceto»), senza i vuoti. */
 export function flatten(dto: PalioEditDto, contrade: Map<number, string>): Map<string, string> {
@@ -265,7 +307,7 @@ export function flatten(dto: PalioEditDto, contrade: Map<number, string>): Map<s
     put(f('Vincitrice'), yes(c.vincitrice));
     put(f('Canape'), canape(c.canape));
     put(f('Fantino'), fantino(c.fantino));
-    put(f('Cavallo'), cavallo(c.cavallo));
+    put(f('Cavallo'), nomeOf(c.cavallo));
     put(f('Arrivo'), num(c.ordineArrivo));
     put(f('Caduta (giro)'), num(c.giroCaduta));
     put(f('Estrazione (trifore)'), num(c.ordine));
@@ -276,10 +318,10 @@ export function flatten(dto: PalioEditDto, contrade: Map<number, string>): Map<s
     put(f('Coscia'), num(c.coscia));
     put(f('Proprietario del cavallo'), c.proprietarioCavallo);
     put(f('Cavallo preso da'), c.cavalloPresoDa);
-    put(f('Capitano'), c.capitano);
-    put(f('Priore'), c.priore);
-    put(f('Barbaresco'), c.barbaresco);
-    put(f('Mangini'), c.mangini.join(', '));
+    put(f('Capitano'), nomeOf(c.capitano));
+    put(f('Priore'), nomeOf(c.priore));
+    put(f('Barbaresco'), nomeOf(c.barbaresco));
+    put(f('Mangini'), c.mangini.map((m) => m.nome).join(', '));
   }
   for (const p of dto.prove) {
     const prova = PROVE[p.numero - 1] ?? `Prova ${p.numero}`;
