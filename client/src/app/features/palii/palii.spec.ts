@@ -154,7 +154,7 @@ describe('PalioDetail', () => {
     expect(fixture.nativeElement.textContent).toContain('Precedente');
 
     // fantino e cavallo portano alle loro schede, che poi tornano a questo Palio
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('a[href="/fantini/5"]').length).toBeGreaterThan(0);
     const cavallo = el.querySelector<HTMLAnchorElement>('a[href="/cavalli/8"]')!;
