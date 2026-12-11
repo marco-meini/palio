@@ -20,6 +20,7 @@ import {
   ChatMessage,
 } from '../../core/services/chat-api.service';
 import { renderMarkdown } from '../../core/utils/markdown';
+import { Spinner } from '../../core/layout/spinner';
 
 const WELCOME: ChatMessage = {
   id: 'welcome',
@@ -38,7 +39,7 @@ Scrivi pure la tua domanda qui sotto.`,
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Spinner],
   template: `
     <div class="flex h-full flex-col">
       <header
@@ -103,15 +104,8 @@ Scrivi pure la tua domanda qui sotto.`,
               >
                 AI
               </div>
-              <div
-                class="flex max-w-[85%] items-center gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm"
-                role="status"
-              >
-                <span
-                  class="inline-block h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-amber-200 border-t-amber-700"
-                  aria-hidden="true"
-                ></span>
-                <p class="text-sm text-stone-600">Sto elaborando la richiesta…</p>
+              <div class="flex max-w-[85%] items-center rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+                <app-spinner size="inline" label="Sto elaborando la richiesta…" />
               </div>
             </article>
           }

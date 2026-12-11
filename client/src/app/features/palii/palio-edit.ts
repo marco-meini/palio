@@ -17,6 +17,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Icon, ICONS } from '../../core/layout/icon';
 import { DateInput } from './date-input';
 import { PersonPicker } from './person-picker';
+import { Spinner } from '../../core/layout/spinner';
 
 const INPUT =
   'w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-900 focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400';
@@ -58,7 +59,7 @@ function emptyPartecipazione(contradaId: number): PartecipazioneEditDto {
  */
 @Component({
   selector: 'app-palio-edit',
-  imports: [FormsModule, RouterLink, Icon, PersonPicker, DateInput],
+  imports: [FormsModule, RouterLink, Icon, PersonPicker, DateInput, Spinner],
   template: `
     <section class="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
       <a [routerLink]="['/palii', id()]" class="inline-flex items-center text-sm text-amber-800 hover:underline">
@@ -70,7 +71,7 @@ function emptyPartecipazione(contradaId: number): PartecipazioneEditDto {
           {{ loadError() }}
         </p>
       } @else if (!draft()) {
-        <p class="mt-8 text-stone-500">Caricamento…</p>
+        <app-spinner />
       } @else if (draft(); as d) {
         <h1 class="mt-3 text-2xl font-semibold tracking-tight text-stone-900">Modifica Palio</h1>
         <p class="mt-1 text-sm text-stone-600">

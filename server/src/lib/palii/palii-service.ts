@@ -57,8 +57,8 @@ export function palioName(date: string, straordinario: boolean): string {
   return 'Palio';
 }
 
-function fantino(nome: string | null, soprannome: string | null): FantinoDto | null {
-  return nome ? { nome, soprannome } : null;
+function fantino(id: number | null, nome: string | null, soprannome: string | null): FantinoDto | null {
+  return id !== null && nome ? { id, nome, soprannome } : null;
 }
 
 function toSummary(row: PalioSummaryRow): PalioSummaryDto {
@@ -71,8 +71,9 @@ function toSummary(row: PalioSummaryRow): PalioSummaryDto {
     winner: row.vincitrice
       ? {
           contrada: row.vincitrice,
-          fantino: fantino(row.fantino_nome, row.fantino_soprannome),
+          fantino: fantino(row.fantino_id, row.fantino_nome, row.fantino_soprannome),
           cavallo: row.cavallo,
+          cavalloId: row.cavallo_id,
         }
       : null,
   };
@@ -91,9 +92,10 @@ function toPartecipazione(row: PartecipazioneRow): PartecipazioneDto {
     orecchio: row.orecchio,
     coscia: row.coscia,
     cavallo: row.cavallo,
+    cavalloId: row.cavallo_id,
     proprietarioCavallo: row.proprietario_cavallo,
     cavalloPresoDa: row.cavallo_preso_da,
-    fantino: fantino(row.fantino_nome, row.fantino_soprannome),
+    fantino: fantino(row.fantino_id, row.fantino_nome, row.fantino_soprannome),
     ordineArrivo: row.ordine_arrivo,
     giroCaduta: row.giro_caduta,
     capitano: row.capitano,
@@ -115,7 +117,7 @@ function groupProve(rows: ProvaRow[]): ProvaDto[] {
       contrada: row.contrada,
       canape: row.canape,
       nonPartecipa: row.non_partecipa,
-      fantino: fantino(row.fantino_nome, row.fantino_soprannome),
+      fantino: fantino(row.fantino_id, row.fantino_nome, row.fantino_soprannome),
     });
   }
   return [...byNumero.values()].sort((a, b) => a.numero - b.numero);

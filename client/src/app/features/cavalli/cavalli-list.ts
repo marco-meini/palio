@@ -8,6 +8,7 @@ import { valueOf } from '../../core/api/palii-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Icon, ICONS } from '../../core/layout/icon';
+import { Spinner } from '../../core/layout/spinner';
 
 const FIELD =
   'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20';
@@ -15,7 +16,7 @@ const FIELD =
 /** Anagrafica dei cavalli: ricerca per nome, dal più recente. */
 @Component({
   selector: 'app-cavalli-list',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, Spinner],
   template: `
     <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -42,6 +43,15 @@ const FIELD =
             (input)="onSearch($any($event.target).value)"
           />
         </label>
+        <label class="mt-3 inline-flex cursor-pointer items-center gap-2 text-sm text-stone-700">
+          <input
+            type="checkbox"
+            class="size-4 rounded border-stone-300 accent-amber-700"
+            [checked]="query().vincitori === '1'"
+            (change)="onWinners($any($event.target).checked)"
+          />
+          Solo chi ha vinto
+        </label>
       </form>
 
       <p class="mt-4 min-h-6 text-sm text-stone-600">
@@ -55,7 +65,7 @@ const FIELD =
           Impossibile caricare i cavalli.
         </p>
       } @else if (cavalli.isLoading() && !cavalli.hasValue()) {
-        <p class="mt-6 text-stone-500">Caricamento…</p>
+        <app-spinner label="Caricamento dei cavalli…" />
       } @else if ((loaded()?.total ?? 0) === 0) {
         <p class="mt-6 rounded-xl border border-dashed border-stone-300 p-8 text-center text-stone-500">
           Nessun cavallo trovato.
@@ -129,7 +139,13 @@ export class CavalliList {
 
   protected readonly query = toSignal(
     this.route.queryParamMap.pipe(
-      map((params): CavalliQuery => ({ q: params.get('q') ?? undefined, pagina: params.get('pagina') ?? undefined })),
+      map(
+        (params): CavalliQuery => ({
+          q: params.get('q') ?? undefined,
+          vincitori: params.get('vincitori') ?? undefined,
+          pagina: params.get('pagina') ?? undefined,
+        }),
+      ),
     ),
     { initialValue: {} as CavalliQuery },
   );
@@ -152,6 +168,10 @@ export class CavalliList {
     this.search.set(value);
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => this.navigate({ q: value.trim() || null, pagina: null }), 300);
+  }
+
+  protected onWinners(only: boolean): void {
+    this.navigate({ vincitori: only ? '1' : null, pagina: null });
   }
 
   protected goToPage(page: number): void {

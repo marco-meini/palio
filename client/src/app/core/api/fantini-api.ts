@@ -51,6 +51,8 @@ export function winRate(f: Pick<FantinoSummaryDto, 'palii' | 'vittorie'>): strin
 
 export interface FantiniQuery {
   q?: string;
+  /** `1` = solo chi ha vinto almeno un Palio. */
+  vincitori?: string;
   pagina?: string;
 }
 

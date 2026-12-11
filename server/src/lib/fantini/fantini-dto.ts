@@ -22,6 +22,8 @@ export interface FantiniPageDto {
 
 export interface FantiniFilters {
   q?: string;
+  /** Solo chi ha vinto almeno un Palio. */
+  winners?: boolean;
   page: number;
 }
 

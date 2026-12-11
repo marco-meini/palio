@@ -47,15 +47,16 @@ const COLUMNS = 'f.id, f.nome, f.soprannome, s.palii, s.vittorie, s.first_year, 
 export class ModelFantiniEditor {
   constructor(private readonly db: Db) {}
 
-  async list(q: string | undefined, limit: number, offset: number): Promise<{ rows: FantinoSummaryRow[]; total: number }> {
+  async list(q: string | undefined, limit: number, offset: number, winners = false): Promise<{ rows: FantinoSummaryRow[]; total: number }> {
     const rows = await this.db.query<FantinoSummaryRow & { total: number }>(
       `SELECT ${COLUMNS}, count(*) OVER () AS total
          FROM fantini f
          ${STATS}
-        WHERE $1::text IS NULL OR f.nome ILIKE $1 OR f.soprannome ILIKE $1
+        WHERE ($1::text IS NULL OR f.nome ILIKE $1 OR f.soprannome ILIKE $1)
+          AND (NOT $4::boolean OR s.vittorie > 0)
         ORDER BY s.last_year DESC NULLS LAST, coalesce(f.soprannome, f.nome), f.id
         LIMIT $2 OFFSET $3`,
-      [q ? `%${escapeLike(q)}%` : null, limit, offset],
+      [q ? `%${escapeLike(q)}%` : null, limit, offset, winners],
     );
     return { rows, total: rows[0]?.total ?? 0 };
   }

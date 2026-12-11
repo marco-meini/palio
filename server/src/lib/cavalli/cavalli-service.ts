@@ -52,7 +52,7 @@ export class CavalliService {
 
   async list(filters: CavalliFilters): Promise<CavalliPageDto> {
     const offset = (filters.page - 1) * CAVALLI_PAGE_SIZE;
-    const { rows, total } = await this.model.list(filters.q, CAVALLI_PAGE_SIZE, offset);
+    const { rows, total } = await this.model.list(filters.q, CAVALLI_PAGE_SIZE, offset, filters.winners ?? false);
     return { items: rows.map(toSummary), total, page: filters.page, pageSize: CAVALLI_PAGE_SIZE };
   }
 

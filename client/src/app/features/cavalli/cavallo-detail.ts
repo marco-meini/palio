@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CavalliApi } from '../../core/api/cavalli-api';
 import { winRate } from '../../core/api/fantini-api';
@@ -8,6 +8,8 @@ import { contradaFlag, fantinoName, valueOf } from '../../core/api/palii-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Icon, ICONS } from '../../core/layout/icon';
+import { Spinner } from '../../core/layout/spinner';
+import { type BackLink, currentBackLink } from '../../core/navigation/back-link';
 
 const CARD = 'mt-6 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm';
 const CARD_TITLE = 'border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900';
@@ -17,17 +19,17 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
 /** Scheda di un cavallo: nome, Palii corsi e storico delle correzioni. */
 @Component({
   selector: 'app-cavallo-detail',
-  imports: [DatePipe, RouterLink, Icon],
+  imports: [DatePipe, RouterLink, Icon, Spinner],
   template: `
     <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <a routerLink="/cavalli" class="text-sm text-amber-800 hover:underline">← Cavalli</a>
+      <a [routerLink]="back()?.url ?? '/cavalli'" class="text-sm text-amber-800 hover:underline">← {{ back()?.label ?? 'Cavalli' }}</a>
 
       @if (cavallo.error()) {
         <p class="mt-8 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
           {{ errorMessage() }}
         </p>
       } @else if (!cavallo.hasValue()) {
-        <p class="mt-8 text-stone-500">Caricamento…</p>
+        <app-spinner />
       } @else if (detail(); as f) {
         <header class="mt-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-4">
@@ -164,6 +166,8 @@ export class CavalloDetail {
   readonly id = input<string>();
 
   protected readonly icons = ICONS;
+  /** Pagina da cui si è arrivati (es. un Palio), altrimenti l'elenco. */
+  protected readonly back = signal<BackLink | null>(currentBackLink());
   protected readonly rate = winRate;
   protected readonly fantino = fantinoName;
   protected readonly secondary = BUTTON_SECONDARY;

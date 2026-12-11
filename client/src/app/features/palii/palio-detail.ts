@@ -15,6 +15,8 @@ import {
 } from '../../core/api/palii-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon, ICONS } from '../../core/layout/icon';
+import { Spinner } from '../../core/layout/spinner';
+import { type BackLink, currentBackLink } from '../../core/navigation/back-link';
 
 /** Ordina per un numero (i mancanti in fondo), poi per contrada. */
 function byNumber(value: (p: PartecipazioneDto) => number | null) {
@@ -27,23 +29,11 @@ const TD = 'px-3 py-2 text-sm text-stone-700';
 const CARD = 'mt-6 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm';
 const CARD_TITLE = 'border-b border-stone-200 px-4 py-3 text-base font-semibold text-stone-900';
 
-/** Pagina da cui si arriva alla scheda di un Palio (stato della navigazione `{ back }`). */
-export interface PalioBackLink {
-  url: string;
-  label: string;
-}
-
-function backLinkOf(state: unknown): PalioBackLink | null {
-  const back = (state as { back?: Partial<PalioBackLink> } | null)?.back;
-  return typeof back?.url === 'string' && back.url.startsWith('/') && typeof back.label === 'string'
-    ? { url: back.url, label: back.label }
-    : null;
-}
 
 /** Scheda di un Palio: risultato, estrazione e tratta, dirigenze delle contrade, prove. */
 @Component({
   selector: 'app-palio-detail',
-  imports: [DatePipe, RouterLink, Icon],
+  imports: [DatePipe, RouterLink, Icon, Spinner],
   template: `
     <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -79,7 +69,7 @@ function backLinkOf(state: unknown): PalioBackLink | null {
           {{ errorMessage() }}
         </p>
       } @else if (!palio.hasValue()) {
-        <p class="mt-8 text-stone-500">Caricamento…</p>
+        <app-spinner />
       } @else if (detail(); as p) {
         <header class="mt-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
           <div class="flex items-start justify-between gap-4">
@@ -104,12 +94,22 @@ function backLinkOf(state: unknown): PalioBackLink | null {
             <div>
               <dt class="text-xs tracking-wide text-stone-500 uppercase">Fantino</dt>
               <dd class="mt-0.5 text-stone-800" [title]="fullName(p.winner?.fantino ?? null)">
-                {{ name(p.winner?.fantino ?? null) || '—' }}
+                @if (p.winner?.fantino; as f) {
+                  <a [routerLink]="['/fantini', f.id]" [state]="hereState()" class="text-stone-800 hover:text-amber-800 hover:underline">{{ name(f) }}</a>
+                } @else {
+                  —
+                }
               </dd>
             </div>
             <div>
               <dt class="text-xs tracking-wide text-stone-500 uppercase">Cavallo</dt>
-              <dd class="mt-0.5 text-stone-800">{{ p.winner?.cavallo ?? '—' }}</dd>
+              <dd class="mt-0.5 text-stone-800">
+                @if (p.winner?.cavalloId) {
+                  <a [routerLink]="['/cavalli', p.winner?.cavalloId]" [state]="hereState()" class="text-stone-800 hover:text-amber-800 hover:underline">{{ p.winner?.cavallo }}</a>
+                } @else {
+                  —
+                }
+              </dd>
             </div>
             <div>
               <dt class="text-xs tracking-wide text-stone-500 uppercase">Drappellone</dt>
@@ -144,8 +144,16 @@ function backLinkOf(state: unknown): PalioBackLink | null {
                       }
                     </td>
                     <td [class]="td">{{ canape(c.canape) }}</td>
-                    <td [class]="td" [title]="fullName(c.fantino)">{{ name(c.fantino) }}</td>
-                    <td [class]="td">{{ c.cavallo }}</td>
+                    <td [class]="td" [title]="fullName(c.fantino)">
+                      @if (c.fantino; as f) {
+                        <a [routerLink]="['/fantini', f.id]" [state]="hereState()" class="text-stone-800 hover:text-amber-800 hover:underline">{{ name(f) }}</a>
+                      }
+                    </td>
+                    <td [class]="td">
+                      @if (c.cavalloId) {
+                        <a [routerLink]="['/cavalli', c.cavalloId]" [state]="hereState()" class="text-stone-800 hover:text-amber-800 hover:underline">{{ c.cavallo }}</a>
+                      }
+                    </td>
                     <td [class]="td">{{ c.giroCaduta ? 'Cade al ' + c.giroCaduta + '° giro' : '' }}</td>
                   </tr>
                 }
@@ -176,7 +184,11 @@ function backLinkOf(state: unknown): PalioBackLink | null {
                     <td [class]="td + ' tabular-nums'">{{ c.ordineAssegnazione }}</td>
                     <td [class]="td + ' tabular-nums'">{{ c.orecchio }}</td>
                     <td [class]="td + ' tabular-nums'">{{ c.coscia }}</td>
-                    <td [class]="td">{{ c.cavallo }}</td>
+                    <td [class]="td">
+                      @if (c.cavalloId) {
+                        <a [routerLink]="['/cavalli', c.cavalloId]" [state]="hereState()" class="text-stone-800 hover:text-amber-800 hover:underline">{{ c.cavallo }}</a>
+                      }
+                    </td>
                     <td [class]="td">{{ c.proprietarioCavallo }}</td>
                     <td [class]="td">{{ c.cavalloPresoDa }}</td>
                   </tr>
@@ -240,7 +252,9 @@ function backLinkOf(state: unknown): PalioBackLink | null {
                                 [class]="cell.changed ? 'font-medium text-amber-800' : 'text-stone-500'"
                                 [title]="cell.changed ? 'Fantino diverso da quello del Palio' : fullName(cell.fantino)"
                               >
-                                {{ name(cell.fantino) }}
+                                @if (cell.fantino; as f) {
+                                  <a [routerLink]="['/fantini', f.id]" [state]="hereState()" class="hover:underline">{{ name(f) }}</a>
+                                }
                               </span>
                             }
                           }
@@ -309,8 +323,13 @@ export class PalioDetail {
    * Pagina da cui si è arrivati, se non è l'elenco (es. la scheda di un fantino): resta anche
    * passando al Palio precedente o successivo e ricaricando (sta nella history del browser).
    */
-  protected readonly back = signal<PalioBackLink | null>(backLinkOf(globalThis.history?.state));
+  protected readonly back = signal<BackLink | null>(currentBackLink());
   protected readonly backState = computed(() => (this.back() ? { back: this.back() } : undefined));
+  /** Per le schede di fantini e cavalli: il loro «indietro» torna a questo Palio. */
+  protected readonly hereState = computed(() => {
+    const p = this.detail();
+    return p ? { back: { url: `/palii/${p.id}`, label: `${p.name} ${p.date.slice(0, 4)}` } } : undefined;
+  });
 
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? undefined)));
   protected readonly palio = this.api.get(this.id);

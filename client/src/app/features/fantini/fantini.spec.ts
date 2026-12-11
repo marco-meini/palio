@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { FantinoDetailDto } from '../../core/api/fantini-api';
 import { FantinoDetail } from './fantino-detail';
+import { FantiniList } from './fantini-list';
 import { FantinoForm } from './fantino-form';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
@@ -38,6 +39,27 @@ function setup() {
   return TestBed.inject(HttpTestingController);
 }
 
+describe('FantiniList', () => {
+  it('«Solo chi ha vinto» va nella query string e nella richiesta', async () => {
+    const http = setup();
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(FantiniList);
+    fixture.detectChanges();
+    await flush();
+    http.expectOne((r) => r.url === '/api/fantini' && !r.params.has('vincitori')).flush({ items: [], total: 0, page: 1, pageSize: 50 });
+
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flush();
+    fixture.detectChanges();
+    await flush();
+    expect(router.url).toBe('/?vincitori=1');
+    http.expectOne((r) => r.url === '/api/fantini' && r.params.get('vincitori') === '1');
+    expect(box.checked).toBe(true);
+  });
+});
+
 describe('FantinoDetail', () => {
   it('dati, Palii con link e storico che non blocca la scheda', async () => {
     const http = setup();
@@ -56,6 +78,23 @@ describe('FantinoDetail', () => {
     expect(el.textContent).toContain('% vittorie25%');
     expect(el.querySelector('a[href="/palii/9"]')).not.toBeNull();
     expect(el.textContent).toContain('Vinto');
+  });
+});
+
+describe('FantinoDetail: indietro', () => {
+  it('arrivando da un Palio si torna a quel Palio', () => {
+    setup();
+    history.replaceState({ back: { url: '/palii/7', label: "Palio dell'Assunta 1990" } }, '');
+    try {
+      const fixture = TestBed.createComponent(FantinoDetail);
+      fixture.componentRef.setInput('id', '1');
+      fixture.detectChanges();
+      const link = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+      expect(link.getAttribute('href')).toBe('/palii/7');
+      expect(link.textContent).toContain("Palio dell'Assunta 1990");
+    } finally {
+      history.replaceState(null, '');
+    }
   });
 });
 

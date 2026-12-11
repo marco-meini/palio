@@ -162,3 +162,16 @@ test('parsePittoreDrappellone — da #spAutoreDrappellone', () => {
     'Solo Testo',
   );
 });
+
+test('ingresso canape: il codice -1 del sito non diventa un cavallo o un fantino «-»', async () => {
+  const { parseIngressoCanape } = await import('../src/lib/ilpalio-parser.js');
+  const rows = parseIngressoCanape(`
+      <div class="Canape"><div class="ContradaBox">
+        <div>1</div>
+        <a onclick="DC('ON')"><span class="RigaOrdCanape PrimaRiga">Onda</span></a>
+        <span name="Cavallo" onclick="DE('-1')">-</span>
+        <span name="Fantino" onclick="DF('-1')">-</span>
+      </div></div>`);
+  assert.equal(rows[0]?.cavallo, null);
+  assert.equal(rows[0]?.fantino, null);
+});

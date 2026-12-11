@@ -4,6 +4,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 
 /** Contratto con l'API (stessi tipi in `server/src/lib/palii/palii-dto.ts`). */
 export interface FantinoDto {
+  id: number;
   nome: string;
   soprannome: string | null;
 }
@@ -15,7 +16,7 @@ export interface PalioSummaryDto {
   name: string;
   straordinario: boolean;
   pittore: string | null;
-  winner: { contrada: string; fantino: FantinoDto | null; cavallo: string | null } | null;
+  winner: { contrada: string; fantino: FantinoDto | null; cavallo: string | null; cavalloId: number | null } | null;
 }
 
 export interface PaliiPageDto {
@@ -43,6 +44,7 @@ export interface PartecipazioneDto {
   orecchio: number | null;
   coscia: number | null;
   cavallo: string | null;
+  cavalloId: number | null;
   proprietarioCavallo: string | null;
   cavalloPresoDa: string | null;
   fantino: FantinoDto | null;

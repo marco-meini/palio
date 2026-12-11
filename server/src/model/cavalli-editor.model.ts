@@ -49,15 +49,16 @@ const COLUMNS = 'ca.id, ca.nome, s.palii, s.vittorie, s.first_year, s.last_year'
 export class ModelCavalliEditor {
   constructor(private readonly db: Db) {}
 
-  async list(q: string | undefined, limit: number, offset: number): Promise<{ rows: CavalloSummaryRow[]; total: number }> {
+  async list(q: string | undefined, limit: number, offset: number, winners = false): Promise<{ rows: CavalloSummaryRow[]; total: number }> {
     const rows = await this.db.query<CavalloSummaryRow & { total: number }>(
       `SELECT ${COLUMNS}, count(*) OVER () AS total
          FROM cavalli ca
          ${STATS}
-        WHERE $1::text IS NULL OR ca.nome ILIKE $1
+        WHERE ($1::text IS NULL OR ca.nome ILIKE $1)
+          AND (NOT $4::boolean OR s.vittorie > 0)
         ORDER BY s.last_year DESC NULLS LAST, ca.nome, ca.id
         LIMIT $2 OFFSET $3`,
-      [q ? `%${escapeLike(q)}%` : null, limit, offset],
+      [q ? `%${escapeLike(q)}%` : null, limit, offset, winners],
     );
     return { rows, total: rows[0]?.total ?? 0 };
   }

@@ -8,6 +8,7 @@ import { BUTTON_DANGER_CONFIRM, BUTTON_SECONDARY } from '../../core/layout/butto
 import { Modal } from '../../core/layout/modal';
 import { STATUS_LABELS } from './user-status';
 import { InvitePanel } from './invite-panel';
+import { Spinner } from '../../core/layout/spinner';
 
 const STATUS_CLASSES: Record<UserStatus, string> = {
   active: 'bg-amber-50 text-amber-700',
@@ -17,7 +18,7 @@ const STATUS_CLASSES: Record<UserStatus, string> = {
 
 @Component({
   selector: 'app-users-list',
-  imports: [RouterLink, DatePipe, InvitePanel, Modal],
+  imports: [RouterLink, DatePipe, InvitePanel, Modal, Spinner],
   template: `
     <section class="mx-auto max-w-4xl px-4 py-8 sm:px-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -51,7 +52,7 @@ const STATUS_CLASSES: Record<UserStatus, string> = {
       }
 
       @if (users.isLoading() && !users.hasValue()) {
-        <p class="mt-8 text-stone-500">Caricamento…</p>
+        <app-spinner label="Caricamento degli utenti…" />
       } @else if (users.error()) {
         <p class="mt-8 text-red-700">Impossibile caricare gli utenti.</p>
       } @else {

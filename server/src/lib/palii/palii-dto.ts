@@ -16,6 +16,7 @@ export interface PalioFilters {
 }
 
 export interface FantinoDto {
+  id: number;
   nome: string;
   soprannome: string | null;
 }
@@ -29,7 +30,7 @@ export interface PalioSummaryDto {
   straordinario: boolean;
   pittore: string | null;
   /** `null` se il Palio non ha una vincitrice (es. non corso o annullato). */
-  winner: { contrada: string; fantino: FantinoDto | null; cavallo: string | null } | null;
+  winner: { contrada: string; fantino: FantinoDto | null; cavallo: string | null; cavalloId: number | null } | null;
 }
 
 export interface PaliiPageDto {
@@ -61,6 +62,7 @@ export interface PartecipazioneDto {
   orecchio: number | null;
   coscia: number | null;
   cavallo: string | null;
+  cavalloId: number | null;
   proprietarioCavallo: string | null;
   cavalloPresoDa: string | null;
   fantino: FantinoDto | null;

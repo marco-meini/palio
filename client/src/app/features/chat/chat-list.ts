@@ -5,11 +5,12 @@ import { type ChatSummaryDto, ChatsApi } from '../../core/api/chats-api';
 import { toApiError } from '../../core/api/users-api';
 import { BUTTON_DANGER_CONFIRM, BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Modal } from '../../core/layout/modal';
+import { Spinner } from '../../core/layout/spinner';
 
 /** Elenco delle ultime chat dell'utente: si riapre una chat o se ne inizia una nuova. */
 @Component({
   selector: 'app-chat-list',
-  imports: [RouterLink, DatePipe, Modal],
+  imports: [RouterLink, DatePipe, Modal, Spinner],
   template: `
     <section class="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -26,7 +27,7 @@ import { Modal } from '../../core/layout/modal';
       </div>
 
       @if (chats.isLoading() && !chats.hasValue()) {
-        <p class="mt-8 text-stone-500">Caricamento…</p>
+        <app-spinner label="Caricamento delle conversazioni…" />
       } @else if (chats.error()) {
         <p class="mt-8 text-red-700">Impossibile caricare le chat.</p>
       } @else {

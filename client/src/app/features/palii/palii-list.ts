@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { contradaFlag, fantinoFullName, fantinoName, PaliiApi, type PaliiQuery, valueOf } from '../../core/api/palii-api';
 import { BUTTON_SECONDARY } from '../../core/layout/buttons';
 import { Icon, ICONS } from '../../core/layout/icon';
+import { Spinner } from '../../core/layout/spinner';
 
 const FIELD =
   'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20';
@@ -16,7 +17,7 @@ const FIELD =
  */
 @Component({
   selector: 'app-palii-list',
-  imports: [DatePipe, RouterLink, Icon],
+  imports: [DatePipe, RouterLink, Icon, Spinner],
   template: `
     <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div>
@@ -111,7 +112,7 @@ const FIELD =
           {{ errorMessage() }}
         </p>
       } @else if (palii.isLoading() && !palii.hasValue()) {
-        <p class="mt-6 text-stone-500">Caricamento…</p>
+        <app-spinner label="Caricamento dei Palii…" />
       } @else if (total() === 0) {
         <p class="mt-6 rounded-xl border border-dashed border-stone-300 p-8 text-center text-stone-500">
           Nessun Palio con questi filtri.

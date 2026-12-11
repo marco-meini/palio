@@ -204,9 +204,9 @@ Route di autenticazione e utenti:
 | GET | `/api/palii/:id/storico` | `palii.view` | Modifiche fatte a mano: chi, quando, campi prima/dopo |
 | GET/PUT | `/api/palii/:id/modifica`, `/api/palii/anagrafica/:anagrafica?q=` | `palii.edit` | Scheda da modificare e salvataggio (409 se nel frattempo un altro ha salvato); ricerca in anagrafica di fantini, cavalli, capitani, priori, barbareschi e mangini |
 | POST | `/api/palii/anagrafica/capitani\|priori\|barbareschi\|mangini` | `palii.edit` | Aggiunge un dirigente all'anagrafica dal selettore (`{ nome }`; chi ha già quel nome si riusa) |
-| GET | `/api/fantini?q&pagina`, `/api/fantini/:id`, `/api/fantini/:id/storico` | `palii.view` | Fantini: elenco (50 per pagina), scheda con i Palii corsi, storico delle correzioni |
+| GET | `/api/fantini?q&vincitori=1&pagina`, `/api/fantini/:id`, `/api/fantini/:id/storico` | `palii.view` | Fantini: elenco (50 per pagina, `vincitori=1` solo chi ha vinto), scheda con i Palii corsi, storico delle correzioni |
 | POST/PUT | `/api/fantini`, `/api/fantini/:id` | `palii.edit` | Nuovo fantino e correzione di nome e soprannome (409 per un doppione o se nel frattempo un altro ha salvato) |
-| GET | `/api/cavalli?q&pagina`, `/api/cavalli/:id`, `/api/cavalli/:id/storico` | `palii.view` | Cavalli: elenco (50 per pagina), scheda con i Palii corsi (fantino, proprietario), storico delle correzioni |
+| GET | `/api/cavalli?q&vincitori=1&pagina`, `/api/cavalli/:id`, `/api/cavalli/:id/storico` | `palii.view` | Cavalli: elenco (50 per pagina, `vincitori=1` solo chi ha vinto), scheda con i Palii corsi (fantino, proprietario), storico delle correzioni |
 | POST/PUT | `/api/cavalli`, `/api/cavalli/:id` | `palii.edit` | Nuovo cavallo e correzione del nome (409 per un doppione o se nel frattempo un altro ha salvato) |
 | POST | `/api/chat` | `chat.use` | Domanda `{ conversationId?, message }`, risposta in streaming (SSE); senza `conversationId` crea la chat e ne genera il titolo con l'AI (`ANTHROPIC_TITLE_MODEL`, default `ANTHROPIC_MODEL`) |
 

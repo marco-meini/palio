@@ -26,6 +26,8 @@ describe('Fantini: validazione', () => {
     assert.deepEqual(parseFantiniFilters({}), { q: undefined, page: 1 });
     assert.deepEqual(parseFantiniFilters({ q: ' Aceto ', pagina: '2' }), { q: 'Aceto', page: 2 });
     assert.throws(() => parseFantiniFilters({ pagina: '0' }), status(400));
+    assert.deepEqual(parseFantiniFilters({ vincitori: '1' }), { q: undefined, winners: true, page: 1 });
+    assert.throws(() => parseFantiniFilters({ vincitori: 'si' }), status(400));
   });
 });
 

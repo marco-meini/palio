@@ -45,6 +45,8 @@ export interface CavalloInputDto {
 
 export interface CavalliQuery {
   q?: string;
+  /** `1` = solo chi ha vinto almeno un Palio. */
+  vincitori?: string;
   pagina?: string;
 }
 

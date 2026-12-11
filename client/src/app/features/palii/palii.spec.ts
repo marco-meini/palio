@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import {
   canapeLabel,
@@ -21,9 +21,9 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 describe('Palii: formati', () => {
   it('fantino col soprannome, canape 10 = rincorsa', () => {
-    expect(fantinoName({ nome: 'Andrea Degortes', soprannome: 'Aceto' })).toBe('Aceto');
-    expect(fantinoName({ nome: 'Mario Rossi', soprannome: null })).toBe('Mario Rossi');
-    expect(fantinoFullName({ nome: 'Andrea Degortes', soprannome: 'Aceto' })).toBe('Andrea Degortes detto Aceto');
+    expect(fantinoName({ id: 1, nome: 'Andrea Degortes', soprannome: 'Aceto' })).toBe('Aceto');
+    expect(fantinoName({ id: 2, nome: 'Mario Rossi', soprannome: null })).toBe('Mario Rossi');
+    expect(fantinoFullName({ id: 1, nome: 'Andrea Degortes', soprannome: 'Aceto' })).toBe('Andrea Degortes detto Aceto');
     expect(canapeLabel(10)).toBe('Rincorsa');
     expect(canapeLabel(3)).toBe('3');
   });
@@ -91,6 +91,7 @@ describe('PalioDetail', () => {
     orecchio: null,
     coscia: null,
     cavallo: null,
+    cavalloId: null,
     proprietarioCavallo: null,
     cavalloPresoDa: null,
     fantino: null,
@@ -123,12 +124,20 @@ describe('PalioDetail', () => {
       name: "Palio dell'Assunta",
       straordinario: false,
       pittore: 'Un pittore',
-      winner: { contrada: 'Onda', fantino: null, cavallo: 'Uberta' },
+      winner: { contrada: 'Onda', fantino: { id: 5, nome: 'Andrea Degortes', soprannome: 'Aceto' }, cavallo: 'Uberta', cavalloId: 8 },
       previousId: 6,
       nextId: null,
       contrade: [
         partecipazione({ contrada: 'Torre', canape: 10, ordineArrivo: 2, giroCaduta: 3 }),
-        partecipazione({ contrada: 'Onda', vincitrice: true, canape: 4, ordineArrivo: 1 }),
+        partecipazione({
+          contrada: 'Onda',
+          vincitrice: true,
+          canape: 4,
+          ordineArrivo: 1,
+          fantino: { id: 5, nome: 'Andrea Degortes', soprannome: 'Aceto' },
+          cavallo: 'Uberta',
+          cavalloId: 8,
+        }),
       ],
       prove: [],
     };
@@ -143,6 +152,14 @@ describe('PalioDetail', () => {
     expect(rows[1]).toContain('Cade al 3° giro');
     expect(fixture.nativeElement.textContent).not.toContain('Prove');
     expect(fixture.nativeElement.textContent).toContain('Precedente');
+
+    // fantino e cavallo portano alle loro schede, che poi tornano a questo Palio
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('a[href="/fantini/5"]').length).toBeGreaterThan(0);
+    const cavallo = el.querySelector<HTMLAnchorElement>('a[href="/cavalli/8"]')!;
+    cavallo.click();
+    expect(navigate.mock.calls[0]?.[1]?.state).toEqual({ back: { url: '/palii/7', label: "Palio dell'Assunta 1990" } });
   });
 
   it('arrivando dalla scheda di un fantino si torna lì, non all\'elenco', () => {
@@ -186,7 +203,7 @@ describe('PalioDetail', () => {
       name: "Palio dell'Assunta",
       straordinario: false,
       pittore: null,
-      winner: { contrada: 'Nicchio', fantino: null, cavallo: null },
+      winner: { contrada: 'Nicchio', fantino: null, cavallo: null, cavalloId: null },
       previousId: null,
       nextId: null,
       contrade: [partecipazione({ contrada: 'Nicchio', vincitrice: true, canape: 4, ordineArrivo: 1 })],

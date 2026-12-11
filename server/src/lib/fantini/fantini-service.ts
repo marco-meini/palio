@@ -76,7 +76,7 @@ export class FantiniService {
 
   async list(filters: FantiniFilters): Promise<FantiniPageDto> {
     const offset = (filters.page - 1) * FANTINI_PAGE_SIZE;
-    const { rows, total } = await this.model.list(filters.q, FANTINI_PAGE_SIZE, offset);
+    const { rows, total } = await this.model.list(filters.q, FANTINI_PAGE_SIZE, offset, filters.winners ?? false);
     return { items: rows.map(toSummary), total, page: filters.page, pageSize: FANTINI_PAGE_SIZE };
   }
 

@@ -791,5 +791,7 @@ function extractOnclickCode(el, fn) {
   if (!m) return null;
   let code = m[1];
   if (fn === 'DC' && code.startsWith('-')) code = code.slice(1);
+  // il sito usa -1 (o 0) per il cavallo o il fantino che non si conosce: nessun riferimento
+  if ((fn === 'DE' || fn === 'DF') && isInvalidFantinoSourceId(code)) return null;
   return code;
 }

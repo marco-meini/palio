@@ -21,6 +21,8 @@ export interface CavalliPageDto {
 
 export interface CavalliFilters {
   q?: string;
+  /** Solo chi ha vinto almeno un Palio. */
+  winners?: boolean;
   page: number;
 }
 

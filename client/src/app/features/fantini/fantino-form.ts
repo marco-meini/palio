@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { FantiniApi } from '../../core/api/fantini-api';
 import { toApiError } from '../../core/api/users-api';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../../core/layout/buttons';
+import { Spinner } from '../../core/layout/spinner';
 
 const INPUT =
   'mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20';
@@ -12,7 +13,7 @@ const INPUT =
 /** Nuovo fantino (`/fantini/nuovo`) o correzione di nome e soprannome (`/fantini/:id/modifica`). */
 @Component({
   selector: 'app-fantino-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Spinner],
   template: `
     <section class="mx-auto max-w-2xl px-4 py-8 sm:px-6">
       <a [routerLink]="id() ? ['/fantini', id()] : ['/fantini']" class="text-sm text-amber-800 hover:underline">
@@ -27,7 +28,7 @@ const INPUT =
           {{ loadError() }}
         </p>
       } @else if (loading()) {
-        <p class="mt-6 text-stone-500">Caricamento…</p>
+        <app-spinner />
       } @else {
         <form class="mt-6 rounded-xl border border-stone-200 bg-white p-6 shadow-sm" (ngSubmit)="save()">
           <div class="grid gap-4 sm:grid-cols-2">

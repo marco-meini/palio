@@ -60,7 +60,13 @@ export function parseFantiniFilters(query: Request['query']): FantiniFilters {
   if (page !== undefined && (typeof page !== 'string' || !/^\d{1,6}$/.test(page) || Number(page) < 1)) {
     throw badRequest('Pagina non valida');
   }
-  return { q: text || undefined, page: page === undefined ? 1 : Number(page) };
+  const winners = query['vincitori'];
+  if (winners !== undefined && winners !== '1') throw badRequest('Parametro vincitori non valido');
+  return {
+    q: text || undefined,
+    ...(winners === '1' ? { winners: true } : {}),
+    page: page === undefined ? 1 : Number(page),
+  };
 }
 
 function editorOf(req: Request) {

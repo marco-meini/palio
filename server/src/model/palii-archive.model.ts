@@ -8,8 +8,10 @@ export interface PalioSummaryRow {
   straordinario: boolean;
   pittore_drappellone: string | null;
   vincitrice: string | null;
+  fantino_id: number | null;
   fantino_nome: string | null;
   fantino_soprannome: string | null;
+  cavallo_id: number | null;
   cavallo: string | null;
 }
 
@@ -29,9 +31,11 @@ export interface PartecipazioneRow {
   ordine_assegnazione: number | null;
   orecchio: number | null;
   coscia: number | null;
+  cavallo_id: number | null;
   cavallo: string | null;
   proprietario_cavallo: string | null;
   cavallo_preso_da: string | null;
+  fantino_id: number | null;
   fantino_nome: string | null;
   fantino_soprannome: string | null;
   ordine_arrivo: number | null;
@@ -47,6 +51,7 @@ export interface ProvaRow {
   contrada: string;
   canape: number | null;
   non_partecipa: boolean;
+  fantino_id: number | null;
   fantino_nome: string | null;
   fantino_soprannome: string | null;
 }
@@ -54,8 +59,8 @@ export interface ProvaRow {
 /** Vincitrice del Palio (una sola riga anche con dati incoerenti). */
 const WINNER_JOIN = `
   LEFT JOIN LATERAL (
-    SELECT pp.contrada_id, c.name AS vincitrice, f.nome AS fantino_nome,
-           f.soprannome AS fantino_soprannome, ca.nome AS cavallo
+    SELECT pp.contrada_id, c.name AS vincitrice, pp.fantino_id, f.nome AS fantino_nome,
+           f.soprannome AS fantino_soprannome, pp.cavallo_id, ca.nome AS cavallo
       FROM palio_partecipazioni pp
       JOIN contrade c ON c.id = pp.contrada_id
       LEFT JOIN fantini f ON f.id = pp.fantino_id
@@ -67,7 +72,7 @@ const WINNER_JOIN = `
 
 const SUMMARY_COLUMNS = `
   p.id, to_char(p.data_palio, 'YYYY-MM-DD') AS data, p.straordinario, p.pittore_drappellone,
-  w.vincitrice, w.fantino_nome, w.fantino_soprannome, w.cavallo`;
+  w.vincitrice, w.fantino_id, w.fantino_nome, w.fantino_soprannome, w.cavallo_id, w.cavallo`;
 
 /** Archivio dei Palii in sola lettura, per la pagina Palii (`palii.view`). */
 export class ModelPaliiArchive {
@@ -136,8 +141,8 @@ export class ModelPaliiArchive {
     return this.db.query<PartecipazioneRow>(
       `SELECT c.name AS contrada, pp.vincitrice, pp.non_partecipa, pp.canape, pp.ordine,
               pp.estratta, ec.name AS estratta_da, pp.ordine_assegnazione, pp.orecchio, pp.coscia,
-              ca.nome AS cavallo, pp.proprietario_cavallo, pp.cavallo_preso_da,
-              f.nome AS fantino_nome, f.soprannome AS fantino_soprannome,
+              pp.cavallo_id, ca.nome AS cavallo, pp.proprietario_cavallo, pp.cavallo_preso_da,
+              pp.fantino_id, f.nome AS fantino_nome, f.soprannome AS fantino_soprannome,
               pp.ordine_arrivo, pp.giro_caduta,
               cap.nome AS capitano, pri.nome AS priore, bar.nome AS barbaresco,
               ARRAY(SELECT m.nome
@@ -162,7 +167,7 @@ export class ModelPaliiArchive {
   async prove(palioId: number): Promise<ProvaRow[]> {
     return this.db.query<ProvaRow>(
       `SELECT prv.numero, c.name AS contrada, prv.canape, prv.non_partecipa,
-              f.nome AS fantino_nome, f.soprannome AS fantino_soprannome
+              prv.fantino_id, f.nome AS fantino_nome, f.soprannome AS fantino_soprannome
          FROM palio_prove prv
          JOIN contrade c ON c.id = prv.contrada_id
          LEFT JOIN fantini f ON f.id = prv.fantino_id

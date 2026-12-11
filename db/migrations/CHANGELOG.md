@@ -1,5 +1,9 @@
 ## WIP
 
+### 0008_fantino_cavallo_sconosciuto.sql
+- Il fantino «-» e il cavallo «-» (`source_id` `-1`, il «non si sa» di ilpalio.siena.it nei Palii antichi) non sono persone: i riferimenti in `palio_partecipazioni` e `palio_prove` diventano NULL e le due righe si cancellano
+- `scrape-ilpalio` non li crea più (codice -1 o 0 = nessun cavallo/fantino)
+
 ### 0007_cavalli_modifiche.sql
 - `cavalli.modificato_a_mano` — cavallo corretto o creato dalla pagina Cavalli (`palii.edit`): `scrape-ilpalio` lo collega ai Palii ma non ne riscrive il nome; i cavalli già inseriti a mano (`source_id` `manuale-…`) partono con il flag a true
 - `cavallo_modifica` — storico dei salvataggi: utente, `changes` jsonb `[{field, before, after}]`, data; owner `app_palio` esplicito

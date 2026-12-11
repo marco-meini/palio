@@ -74,8 +74,10 @@ describe('Palii: scheda', () => {
     straordinario: false,
     pittore_drappellone: 'Un pittore',
     vincitrice: 'Onda',
+    fantino_id: 4,
     fantino_nome: 'Mario Rossi',
     fantino_soprannome: 'Il Rosso',
+    cavallo_id: 8,
     cavallo: 'Baio',
     previous_id: 9,
     next_id: null,
@@ -91,9 +93,11 @@ describe('Palii: scheda', () => {
     ordine_assegnazione: null,
     orecchio: null,
     coscia: null,
+    cavallo_id: null,
     cavallo: null,
     proprietario_cavallo: null,
     cavallo_preso_da: null,
+    fantino_id: null,
     fantino_nome: null,
     fantino_soprannome: null,
     ordine_arrivo: null,
@@ -108,13 +112,13 @@ describe('Palii: scheda', () => {
   const model = {
     get: async (id: number) => (id === 10 ? palio : null),
     partecipazioni: async () => [
-      partecipazione({ contrada: 'Onda', vincitrice: true, canape: 3, fantino_nome: 'Mario Rossi', mangini: ['A', 'B'] }),
+      partecipazione({ contrada: 'Onda', vincitrice: true, canape: 3, fantino_id: 4, fantino_nome: 'Mario Rossi', cavallo_id: 8, cavallo: 'Baio', mangini: ['A', 'B'] }),
       partecipazione({ contrada: 'Torre', canape: 10 }),
     ],
     prove: async () => [
-      { numero: 5, contrada: 'Onda', canape: 2, non_partecipa: false, fantino_nome: 'Mario Rossi', fantino_soprannome: null },
-      { numero: 1, contrada: 'Onda', canape: 4, non_partecipa: false, fantino_nome: null, fantino_soprannome: null },
-      { numero: 1, contrada: 'Torre', canape: null, non_partecipa: true, fantino_nome: null, fantino_soprannome: null },
+      { numero: 5, contrada: 'Onda', canape: 2, non_partecipa: false, fantino_id: 4, fantino_nome: 'Mario Rossi', fantino_soprannome: null },
+      { numero: 1, contrada: 'Onda', canape: 4, non_partecipa: false, fantino_id: null, fantino_nome: null, fantino_soprannome: null },
+      { numero: 1, contrada: 'Torre', canape: null, non_partecipa: true, fantino_id: null, fantino_nome: null, fantino_soprannome: null },
     ],
   } as unknown as ModelPaliiArchive;
   const service = new PaliiService(model);
@@ -124,9 +128,13 @@ describe('Palii: scheda', () => {
     assert.equal(detail.name, "Palio dell'Assunta");
     assert.deepEqual(detail.winner, {
       contrada: 'Onda',
-      fantino: { nome: 'Mario Rossi', soprannome: 'Il Rosso' },
+      fantino: { id: 4, nome: 'Mario Rossi', soprannome: 'Il Rosso' },
       cavallo: 'Baio',
+      cavalloId: 8,
     });
+    assert.equal(detail.contrade[0]?.fantino?.id, 4);
+    assert.equal(detail.contrade[0]?.cavalloId, 8);
+    assert.equal(detail.prove[1]?.entries[0]?.fantino?.id, 4);
     assert.equal(detail.previousId, 9);
     assert.equal(detail.nextId, null);
     assert.deepEqual(detail.contrade[0]?.mangini, ['A', 'B']);
